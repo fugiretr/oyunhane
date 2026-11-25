@@ -36,6 +36,10 @@ canvas { position:fixed; display:block; }
 .room:disabled { opacity:.45; cursor:not-allowed; }
 .room b { font-size:15px; }
 .room span { color:#aaaabd; font-size:12px; }
+.room .rinfo { display:flex; flex-direction:column; gap:2px; min-width:0; }
+.room .rinfo > b { color:#fff; }
+.room .pmeta { font-size:11px; color:#aaaabd; }
+.room .pnames { font-size:11px; color:#7a7c92; max-width:250px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .pill { display:inline-block; padding:3px 9px; border-radius:20px; font-size:11px; font-weight:bold; }
 .pill.lobby { background:#4a3b12; color:#ffcf5c; }
 .pill.play { background:#123a22; color:#5ce08a; }
@@ -52,6 +56,7 @@ canvas { position:fixed; display:block; }
 #lobby h1 { margin:0; font-size:24px; color:#8b7cff; text-align:center; }
 #lobbyInfo { text-align:center; margin:6px 0 14px; color:#ffcf5c; font-weight:bold; font-size:16px; min-height:20px; }
 #lobbyInfo.play { color:#5ce08a; }
+#lobbyInfo.wait { color:#ffb86b; }
 .teams { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
 @media (max-width:520px) { .teams { grid-template-columns:1fr; } }
 .teams .team { background:#10111b; border:1px solid #2b2d44; border-radius:10px; padding:10px 12px; min-height:168px; }
@@ -62,6 +67,9 @@ canvas { position:fixed; display:block; }
 .teams .team li { padding:5px 0; font-size:14px; color:#d8d8e8; border-bottom:1px solid #1d1f30; }
 .teams .team li.me { color:#fff; font-weight:bold; }
 .teams .team li.empty { color:#5a5c72; border:0; font-style:italic; }
+.teams .team li .badge { display:inline-block; font-size:9px; font-weight:bold; padding:1px 5px; border-radius:8px; background:#2b2d44; color:#c9c8e0; margin-left:6px; vertical-align:1px; letter-spacing:.4px; }
+.teams .team li .badge.you { background:#243a5c; color:#8fc2ff; }
+.teams .team li .badge.host { background:#4a3b12; color:#ffcf5c; }
 #teamBtns { display:flex; flex-wrap:wrap; gap:8px; margin-top:14px; justify-content:center; }
 #teamBtns button { padding:10px 16px; border:0; border-radius:9px; color:#fff; font-weight:bold; cursor:pointer; font-size:13px; background:#2b2d44; font-family:inherit; }
 #teamBtns button.blue { background:#2f6fb5; }
@@ -72,6 +80,7 @@ canvas { position:fixed; display:block; }
 #teamBtns button.leave { background:#3a1215; margin-left:auto; }
 #teamBtns button.leave:hover { background:#552025; }
 #lobbyMsg { margin-top:10px; min-height:18px; text-align:center; color:#ff8a8a; font-size:13px; line-height:1.4; }
+#lobbyMsg.info { color:#9ecbff; }
 #lobby .keys { margin-top:12px; font-size:12px; color:#8a8ca3; text-align:center; border-top:1px solid #2b2d44; padding-top:10px; line-height:1.7; }
 #lobby .keys b { color:#c9c8e0; }
 
@@ -150,7 +159,7 @@ body.in-lobby #chat { top:var(--chat-top,12px); bottom:auto; }
       <button id="leaveRoom" class="leave">ODADAN AYRIL</button>
     </div>
     <div id="lobbyMsg"></div>
-    <div class="keys"><b>Y</b> takım sohbeti &nbsp; • &nbsp; <b>T</b> herkesle sohbet &nbsp; • &nbsp; Maç 15 saniye sonra başlar, 5 dakika sürer. Tur bitince buraya dönersin.</div>
+    <div class="keys"><b>Y</b> takım sohbeti &nbsp; • &nbsp; <b>T</b> herkesle sohbet &nbsp; • &nbsp; Maç en az 2 oyuncuyla başlar; geri sayım 15 saniyedir, tur 5 dakika sürer. Tur bitince buraya dönersin.</div>
   </div>
 </div>
 
@@ -364,6 +373,10 @@ const bots = [];
 const feed = [];
 let mode = '', started = false, online = false, netFail = 0, seq = 0, dirty = true, metaDirty = true, netDirty = false, lastSend = 0, diff = 1, sending = false, wasMv = false, lastA = 9;
 let inLobby = false, lobbyStartAt = 0, lobbyTickAt = 0, lastLobbySend = 0, matchEndAt = 0, lobbyHoldUntil = 0;
+/* Lobi/oda akışı: maç ortası katılım, tek başına bekleme ve oda listesi yenileme durumları. */
+let joinGraceUntil = 0, joinMatchEnd = 0, lastSoloWrite = 0, endMetaTimer = 0, roomsTimer = 0, roomsBusy = false;
+/* Odaya girişte ilk veri paketi gelene kadar "tek başına" saymamak için oturma süreleri. */
+let lobbyJoinAt = 0, netSeenAt = 0, aloneSince = 0;
 let chatOpen = false, chatCh = 'all', chatPeekUntil = 0, lastChatS = 0;
 let hitMarker = 0, hitHead = false, dmgFlash = 0, kick = 0, bob = 0, flashUntil = 0, lastDamager = '', punch = 0, shotsSince = 0;
 const keys = {};
@@ -449,6 +462,17 @@ function wepOf(id) {
   return 'Tüfek';
 }
 function killText(by, victim) { return nameOf(by) + ' [' + wepOf(by) + ']  ›  ' + victim; }
+function mmss(ms) {
+  const s = Math.max(0, Math.ceil(ms / 1000));
+  return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+}
+/* Ağ isteğine zaman aşımı: yavaş/engelli bağlantıda arayüz kilitlenmesin. */
+function fetchT(url, opts, ms) {
+  const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  if (!ctrl) return fetch(url, opts);
+  const t = setTimeout(() => { try { ctrl.abort(); } catch (e) {} }, ms || 9000);
+  return fetch(url, Object.assign({}, opts, { signal: ctrl.signal })).finally(() => clearTimeout(t));
+}
 
 function applyDamage(amount, byId) {
   if (me.dead || performance.now() < me.protectUntil) return;
@@ -474,17 +498,24 @@ function tickState() {
   return { x: r2(me.x), y: r2(me.y), a: r2(me.a), s: ++seq, t: Date.now() };
 }
 async function send(now) {
+  if (mode !== 'online' || !me.room) return;
   if (sending) { dirty = true; return; }
   sending = true; lastSend = now; dirty = false; lastA = me.a;
+  const room = me.room, id = me.id;
+  const url = DB_URL + '/players/' + room + '/players/' + id + '.json';
   const full = metaDirty; metaDirty = false;
   const body = JSON.stringify(full ? fullState() : tickState());
   let ok = false;
   try {
-    const res = await fetch(playerUrl(), { method: full ? 'PUT' : 'PATCH', body });
+    const res = await fetchT(url, { method: full ? 'PUT' : 'PATCH', body }, 6000);
     ok = res.ok;
   } catch (e) {}
-  if (full && !ok) metaDirty = true;
   sending = false;
+  if (full && !ok) metaDirty = true;
+  /* Odadan ayrıldıktan sonra tamamlanan geç paket "hayalet oyuncu" bırakmasın. */
+  if (mode !== 'online' || me.room !== room) {
+    try { fetch(url, { method: 'DELETE', keepalive: true }); } catch (e) {}
+  }
 }
 function handleData(data, now) {
   const seen = new Set();
@@ -564,12 +595,15 @@ async function poll() {
 /* Odadaki tüm veriyi işle: oyuncular + oda bilgisi (geri sayım) + sohbet. */
 function handleNet(now) {
   if (mode !== 'online') return;
+  /* İlk oda verisinin geldiği anı tut: lobi kararları bu an oturana kadar bekler. */
+  if (!netSeenAt) netSeenAt = Date.now();
   handleData(netCache.players || {}, now);
   const meta = netCache.meta;
   if (meta && typeof meta.startAt === 'number') {
     lobbyStartAt = meta.startAt;
-    /* Yeni (gelecekteki) geri sayım geldiyse tur geçiş kilidini kaldır. */
-    if (meta.startAt > Date.now()) lobbyHoldUntil = 0;
+    /* Yeni (gelecekteki) geri sayım geldiyse tur geçiş kilidini ve eski
+       maç-ortası katılım beklemesini temizle. */
+    if (meta.startAt > Date.now()) { lobbyHoldUntil = 0; joinGraceUntil = 0; joinMatchEnd = 0; }
   }
   buildChat();
 }
@@ -579,6 +613,27 @@ function teamCounts() {
   for (const o of others.values()) if (fresh(o, now)) c[o.team]++;
   c[me.team]++;
   return c;
+}
+/* Odadaki canlı oyuncu sayısı (ben dahil). Tek başına maç başlatmamak için kullanılır. */
+function liveCount(now = performance.now()) {
+  let n = 1;
+  for (const o of others.values()) if (fresh(o, now)) n++;
+  return n;
+}
+/* Odada kaydı bulunan oyuncu sayısı (ben dahil). Sekmesi arka plana alınan
+   oyuncu "ayrıldı" sayılmasın; odadan ayrılmak kaydı siler. */
+function roomPresence() { return others.size + 1; }
+/* Odadaki en küçük kimliğe sahip canlı oyuncu "host" sayılır. */
+function hostId(now = performance.now()) {
+  let h = me.id;
+  for (const o of others.values()) if (fresh(o, now) && o.id < h) h = o.id;
+  return h;
+}
+/* Odaya girdikten sonra ilk oyuncu listesi gelmeden lobi kararı verme.
+   Aksi halde kısa süreliğine "tek başına" sanıp maç başlatır/oda metası yazarız. */
+function lobbySettled() {
+  const now = Date.now();
+  return netSeenAt > 0 && now - netSeenAt >= 600 && now - lobbyJoinAt >= 1200;
 }
 
 /* ================= Botlar ================= */
@@ -1158,6 +1213,10 @@ function layout() {
 }
 window.addEventListener('resize', layout); layout();
 function mouseLocked() { return document.pointerLockElement === hud; }
+/* Tarayıcı kullanıcı hareketi olmadan istenen kilidi reddeder; reddi sessizce yut. */
+function lockPointer() {
+  try { const p = hud.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch (e) {}
+}
 let last = performance.now();
 function frame() {
   const now = performance.now(), dt = Math.min(0.05, (now - last) / 1000); last = now;
@@ -1166,10 +1225,27 @@ function frame() {
     refreshLobby(false);
     /* Lobide hareketsizken de görünür kal: 1,2 sn'de bir küçük varlık paketi. */
     if (now - lastLobbySend > 1200) { lastLobbySend = now; send(now); }
-    if (Date.now() >= lobbyStartAt && Date.now() >= lobbyHoldUntil) beginOnlineMatch();
+    const nowMs = Date.now(), live = liveCount(now);
+    const settled = lobbySettled();
+    /* Tek başınayken maç başlatma: geri sayımı 15 sn'lik dilimlerle ileri al.
+       Host bu yeni süreyi odaya yazar, böylece herkes aynı sayacı görür. */
+    if (settled && live < 2 && nowMs >= joinGraceUntil && nowMs >= lobbyStartAt) {
+      const next = nowMs + LOBBY_MS;
+      lobbyStartAt = next;
+      if (isHost(now) && nowMs - lastSoloWrite > 5000) { lastSoloWrite = nowMs; writeMeta(next); }
+    }
+    if (settled && nowMs >= lobbyStartAt && nowMs >= lobbyHoldUntil && nowMs >= joinGraceUntil) beginOnlineMatch();
   }
   /* 5 dakikalık tur bitti: takım seçme ekranına dön. */
   if (mode === 'online' && started && matchEndAt && Date.now() >= matchEndAt) endOnlineMatch();
+  /* Maç sırasında rakip kalmadıysa (kaydı silinmiş, 8 sn boyunca tek oyuncu) turu bitir. */
+  if (mode === 'online' && started && !inLobby) {
+    const nowMs = Date.now();
+    if (roomPresence() < 2) {
+      if (!aloneSince) aloneSince = nowMs;
+      else if (nowMs - aloneSince > 8000) { aloneSince = 0; addFeed('Rakip kalmadı • lobiye dönülüyor'); endOnlineMatch(); }
+    } else aloneSince = 0;
+  }
   if (chatPeekUntil && now > chatPeekUntil) { chatPeekUntil = 0; renderChat(); }
   if (started) update(dt, now);
   render(now);
@@ -1206,7 +1282,7 @@ hud.addEventListener('mousedown', e => {
   if (!started) return;
   if (chatOpen) { closeChat(); return; }
   initAudio();
-  if (!mouseLocked()) { try { hud.requestPointerLock(); } catch (er) {} return; }
+  if (!mouseLocked()) { lockPointer(); return; }
   if (e.button === 0) { firing = true; clickPending = true; }
   if (e.button === 2) keys['__rmb'] = true;
 });
@@ -1237,7 +1313,7 @@ function begin() {
   initAudio(); respawn(); me.protectUntil = 0; started = true;
   menu.style.display = 'none'; roomPick.style.display = 'none'; lobbyEl.style.display = 'none';
   document.body.classList.remove('in-lobby');
-  try { hud.requestPointerLock(); } catch (e) {}
+  lockPointer();
 }
 function startBots() {
   readName(); mode = 'bots'; diff = +diffSel.value; me.team = 0; makeBots(); begin();
@@ -1245,6 +1321,25 @@ function startBots() {
 
 /* ================= Odalar ================= */
 function roomLabel(id) { return 'ODA ' + (ROOMS.indexOf(id) + 1); }
+let roomsFail = 0;
+function stopRoomsTimer() {
+  if (roomsTimer) { clearInterval(roomsTimer); roomsTimer = 0; }
+}
+async function loadRooms(silent) {
+  if (roomsBusy) return;
+  roomsBusy = true;
+  try {
+    const r = await fetchT(DB_URL + '/players.json', { cache: 'no-store' }, 9000);
+    if (!r.ok) throw new Error('http ' + r.status);
+    renderRooms((await r.json()) || {});
+    roomsFail = 0;
+  } catch (e) {
+    roomsFail++;
+    if (!silent || roomsFail >= 2) {
+      roomsInfo.textContent = 'Odalar yüklenemedi (' + ((e && e.message) || e) + '). İnternet/okul engeli olabilir; botlarla oynayabilirsin.';
+    }
+  } finally { roomsBusy = false; }
+}
 async function openRooms() {
   readName();
   onlineBtn.disabled = true;
@@ -1253,13 +1348,14 @@ async function openRooms() {
   roomPick.style.display = 'flex';
   roomsInfo.textContent = 'Odalar yükleniyor...';
   roomListEl.innerHTML = '';
-  try {
-    const r = await fetch(DB_URL + '/players.json', { cache: 'no-store' });
-    if (!r.ok) throw new Error('http ' + r.status);
-    renderRooms((await r.json()) || {});
-  } catch (e) {
-    roomsInfo.textContent = 'Odalar yüklenemedi. İnternet/okul engeli olabilir; botlarla oynayabilirsin.';
-  }
+  roomsFail = 0;
+  stopRoomsTimer();
+  /* İlk yükleme yavaş kalırsa bile otomatik yenileme hemen devrede olsun. */
+  roomsTimer = setInterval(() => {
+    if (roomPick.style.display === 'none') { stopRoomsTimer(); return; }
+    loadRooms(true);
+  }, 4500);
+  await loadRooms(false);
   onlineBtn.disabled = false;
 }
 function renderRooms(data) {
@@ -1268,36 +1364,48 @@ function renderRooms(data) {
   let empty = 0;
   for (let i = 0; i < ROOMS.length; i++) {
     const id = ROOMS[i], room = data[id] || {}, players = room.players || {};
-    let total = 0; const c = [0, 0];
+    let total = 0; const c = [0, 0], names = [];
     for (const pid in players) {
       const p = players[pid];
       if (!p || typeof p.t !== 'number' || Math.abs(now - p.t) > 10000) continue;
       total++; c[p.c === 1 ? 1 : 0]++;
+      names.push(String(p.n || '?').slice(0, 14));
     }
     const meta = room.meta || {};
-    const playing = total > 0 && typeof meta.startAt === 'number' && meta.startAt <= now;
+    const startAt = typeof meta.startAt === 'number' ? meta.startAt : 0;
+    const playing = total > 0 && startAt > 0 && startAt <= now && now < startAt + ROUND_MS;
     const full = total >= ROOM_MAX;
     /* Odada kimse yoksa eski tur verisi kalmış olsa bile oda BOŞ sayılır ve pasiftir. */
-    const label = !total ? 'BOŞ' : full ? 'DOLU' : playing ? 'MAÇTA' : 'LOBİ';
-    const cls = !total ? 'empty' : full ? 'full' : playing ? 'play' : 'lobby';
-    if (!total) empty++;
+    let label, cls;
+    if (!total) { label = 'BOŞ'; cls = 'empty'; empty++; }
+    else if (full) { label = 'DOLU'; cls = 'full'; }
+    else if (playing) { label = 'MAÇTA ' + mmss(startAt + ROUND_MS - now); cls = 'play'; }
+    else if (startAt > now) { label = 'LOBİ ' + Math.ceil((startAt - now) / 1000) + ' sn'; cls = 'lobby'; }
+    else { label = 'LOBİ'; cls = 'lobby'; }
     const b = document.createElement('button');
     b.className = 'room';
     b.disabled = full;
-    b.innerHTML = '<span><b>' + roomLabel(id) + '</b><br><span>' + total + '/' + ROOM_MAX + ' oyuncu • ' + c[0] + ' MAVİ / ' + c[1] + ' KIRMIZI</span></span>' +
+    const nameLine = names.length
+      ? '<span class="pnames">' + escapeHtml(names.slice(0, 4).join(', ')) + (names.length > 4 ? ' +' + (names.length - 4) : '') + '</span>'
+      : '<span class="pnames">henüz kimse yok</span>';
+    b.innerHTML = '<span class="rinfo"><b>' + roomLabel(id) + '</b>' +
+      '<span class="pmeta">' + total + '/' + ROOM_MAX + ' oyuncu • ' + c[0] + ' MAVİ / ' + c[1] + ' KIRMIZI</span>' +
+      nameLine + '</span>' +
       '<span class="pill ' + cls + '">' + label + '</span>';
-    b.addEventListener('click', () => { roomPick.style.display = 'none'; joinRoom(id); });
+    b.addEventListener('click', () => { stopRoomsTimer(); roomPick.style.display = 'none'; joinRoom(id); });
     roomListEl.appendChild(b);
   }
   roomsInfo.textContent = empty === ROOMS.length
-    ? 'Şu an boş. Bir odaya gir; arkadaşların da aynı odaya gelsin.'
-    : 'Bir oda seç. Aynı odadakiler birbiriyle oynar (oda başına en fazla ' + ROOM_MAX + ' kişi).';
+    ? 'Şu an boş. Bir odaya gir; arkadaşların da aynı odaya gelsin. Liste otomatik yenileniyor.'
+    : 'Bir oda seç. Aynı odadakiler birbiriyle oynar (oda başına en fazla ' + ROOM_MAX + ' kişi). Liste 4,5 sn\'de bir yenilenir.';
 }
 async function joinRoom(room) {
+  stopRoomsTimer();
   readName();
   me.room = room;
+  joinGraceUntil = 0; joinMatchEnd = 0; lastSoloWrite = 0; aloneSince = 0;
   try {
-    const r = await fetch(DB_URL + '/players/' + room + '.json', { cache: 'no-store' });
+    const r = await fetchT(DB_URL + '/players/' + room + '.json', { cache: 'no-store' }, 9000);
     if (!r.ok) throw new Error('read ' + r.status);
     const data = (await r.json()) || {};
     /* Mevcut kurallar oda kökünde bir oyuncu kaydı şekli bekliyor. İlk girişte
@@ -1305,7 +1413,7 @@ async function joinRoom(room) {
        Böylece Firebase kurallarını değiştirmeye gerek kalmaz. */
     if (typeof data.n !== 'string') {
       const seed = { n: roomLabel(room), c: 0, x: 1, y: 1, a: 0, p: 100, k: 0, d: 0, b: '', w: 0, h: {}, s: 1, t: 1 };
-      const sp = await fetch(DB_URL + '/players/' + room + '.json', { method: 'PATCH', body: JSON.stringify(seed) });
+      const sp = await fetchT(DB_URL + '/players/' + room + '.json', { method: 'PATCH', body: JSON.stringify(seed) }, 8000);
       if (!sp.ok) throw new Error('oda ' + sp.status);
     }
     const players = data.players || {};
@@ -1331,24 +1439,33 @@ async function joinRoom(room) {
     /* Odada kimse yoksa ya da 5 dakikalık tur bittiyse: yeni lobi + temiz sohbet. */
     const expired = startAt > 0 && now >= startAt + ROUND_MS;
     const newRound = total === 0 || !startAt || expired;
+    /* Maç sürerken giren oyuncu: kısa bir bilgi ekranından sonra maça katılır. */
+    const midMatch = !newRound && total > 0 && startAt <= now && now < startAt + ROUND_MS;
     if (newRound) {
       startAt = now + LOBBY_MS;
       lobbyHoldUntil = 0;
       fetch(DB_URL + '/players/' + room + '/meta.json', { method: 'PUT', body: JSON.stringify({ startAt, since: now }) }).catch(() => {});
       resetChat(true);
     }
+    joinMatchEnd = midMatch ? startAt + ROUND_MS : 0;
     me.k = 0; me.d = 0; me.by = ''; me.h = {}; me.hp = 100; me.dead = false;
     others.clear(); netCache = Object.create(null); seq = 0;
     metaDirty = true; dirty = true; netDirty = false; sseOk = false; netFail = 0;
     respawn();
-    const w = await fetch(playerUrl(), { method: 'PUT', body: JSON.stringify(fullState()) });
+    const w = await fetchT(playerUrl(), { method: 'PUT', body: JSON.stringify(fullState()) }, 8000);
     if (!w.ok) throw new Error('write ' + w.status);
     metaDirty = false; dirty = false; lastLobbySend = performance.now();
     mode = 'online'; online = true; started = false; inLobby = true; matchEndAt = 0;
+    lobbyJoinAt = Date.now(); netSeenAt = 0;
+    joinGraceUntil = midMatch ? Date.now() + 2200 : 0;
     statusEl.textContent = '';
     lobbyStartAt = startAt; lobbyTickAt = 0;
     lobbyTitle.textContent = roomLabel(room);
-    lobbyMsgEl.textContent = ''; lobbyInfoEl.textContent = 'Bekleniyor...';
+    lobbyMsgEl.className = ''; lobbyInfoEl.className = '';
+    lobbyMsgEl.textContent = newRound
+      ? 'Yeni tur hazırlanıyor. Maç en az 2 oyuncuyla başlar.'
+      : midMatch ? 'Odaya katıldın. Maç sürüyor • ' + mmss(startAt + ROUND_MS - Date.now()) + ' kaldı, birazdan katılacaksın.' : '';
+    lobbyInfoEl.textContent = 'Bekleniyor...';
     lobbyEl.style.display = 'flex'; leaveBtn.style.display = 'block';
     document.body.classList.add('in-lobby');
     chatPeekUntil = 0; renderChat();
@@ -1360,6 +1477,7 @@ async function joinRoom(room) {
   }
 }
 function backToMenu(msg) {
+  stopRoomsTimer();
   const wasOnline = mode === 'online' && !!me.room;
   if (wasOnline) {
     const room = me.room;
@@ -1375,8 +1493,10 @@ function backToMenu(msg) {
     } catch (e) {}
   }
   if (es) { es.close(); es = null; }
+  if (endMetaTimer) { clearTimeout(endMetaTimer); endMetaTimer = 0; }
   mode = ''; online = false; started = false; inLobby = false; me.room = '';
-  matchEndAt = 0; lobbyHoldUntil = 0;
+  matchEndAt = 0; lobbyHoldUntil = 0; joinGraceUntil = 0; joinMatchEnd = 0; lastSoloWrite = 0; aloneSince = 0;
+  lobbyMsgEl.className = ''; lobbyInfoEl.className = '';
   others.clear(); netCache = Object.create(null); seq = 0; netDirty = false; sending = false;
   chatMsgs.length = 0; chatPeekUntil = 0; lastChatS = 0; closeChat();
   lobbyEl.style.display = 'none'; roomPick.style.display = 'none'; leaveBtn.style.display = 'none';
@@ -1398,11 +1518,12 @@ function refreshLobby(force) {
   cnt0.textContent = c[0] + '/4'; cnt1.textContent = c[1] + '/4';
   joinBlue.disabled = me.team === 0;
   joinRed.disabled = me.team === 1;
+  const hid = hostId(now);
   const rows = [[], []];
-  rows[me.team].push({ name: me.name + ' (sen)', mine: true });
+  rows[me.team].push({ name: me.name, mine: true, host: hid === me.id });
   for (const o of others.values()) {
     if (!fresh(o, now)) continue;
-    rows[o.team === 1 ? 1 : 0].push({ name: o.name, mine: false });
+    rows[o.team === 1 ? 1 : 0].push({ name: o.name, mine: false, host: o.id === hid });
   }
   for (let t = 0; t < 2; t++) {
     const ul = t ? list1 : list0;
@@ -1410,7 +1531,9 @@ function refreshLobby(force) {
     rows[t].sort((a, b) => (b.mine ? 1 : 0) - (a.mine ? 1 : 0) || a.name.localeCompare(b.name));
     for (const r of rows[t]) {
       const li = document.createElement('li');
-      li.textContent = r.name;
+      li.innerHTML = escapeHtml(r.name) +
+        (r.mine ? '<span class="badge you">SEN</span>' : '') +
+        (r.host ? '<span class="badge host">HOST</span>' : '');
       if (r.mine) li.className = 'me';
       ul.appendChild(li);
     }
@@ -1423,13 +1546,26 @@ function refreshLobby(force) {
   lobbyStatus();
 }
 function lobbyStatus() {
-  const left = Math.max(0, lobbyStartAt - Date.now());
+  const now = Date.now(), live = liveCount();
+  const left = Math.max(0, lobbyStartAt - now);
+  if (joinGraceUntil > now && joinMatchEnd > now) {
+    lobbyInfoEl.textContent = 'MAÇA KATILIYORSUN • ' + mmss(joinMatchEnd - now) + ' kaldı';
+    lobbyInfoEl.classList.remove('play'); lobbyInfoEl.classList.add('wait');
+    return;
+  }
+  if (live < 2) {
+    lobbyInfoEl.textContent = left > 0
+      ? 'RAKİP BEKLENİYOR • ' + Math.ceil(left / 1000) + ' sn'
+      : 'RAKİP BEKLENİYOR • 2. oyuncu gelince maç başlar';
+    lobbyInfoEl.classList.remove('play'); lobbyInfoEl.classList.add('wait');
+    return;
+  }
   if (left > 0) {
     lobbyInfoEl.textContent = 'MAÇ BAŞLIYOR • ' + Math.ceil(left / 1000) + ' sn';
-    lobbyInfoEl.classList.remove('play');
+    lobbyInfoEl.classList.remove('play'); lobbyInfoEl.classList.remove('wait');
   } else {
-    lobbyInfoEl.textContent = 'MAÇ BAŞLADI';
-    lobbyInfoEl.classList.add('play');
+    lobbyInfoEl.textContent = 'MAÇ BAŞLIYOR...';
+    lobbyInfoEl.classList.remove('wait'); lobbyInfoEl.classList.add('play');
   }
 }
 /* Takım değiştirme: takımlar arasındaki fark 1'den fazla olacaksa engellenir.
@@ -1439,32 +1575,51 @@ function joinTeam(t) {
   const c = teamCounts();
   c[me.team]--; c[t]++;
   if (Math.abs(c[0] - c[1]) > 1) {
+    lobbyMsgEl.className = '';
     lobbyMsgEl.textContent = 'Denge için geçemezsin: ' + c[0] + ' MAVİ / ' + c[1] + ' KIRMIZI olurdu. Diğer takımı seç.';
     return;
   }
+  lobbyMsgEl.className = '';
   lobbyMsgEl.textContent = '';
   me.team = t; metaDirty = true; dirty = true;
   send(performance.now());
   refreshLobby(true);
 }
 function beginOnlineMatch() {
-  if (!inLobby || mode !== 'online') return;
+  if (!inLobby || started || mode !== 'online' || !lobbySettled()) return;
   const now = Date.now();
-  /* meta çok eskiyse (boş odadan kalma) turu şimdi başlat, sonsuz döngüye girme. */
-  if (!(lobbyStartAt > now - ROUND_MS)) lobbyStartAt = now;
-  matchEndAt = lobbyStartAt + ROUND_MS;
+  /* Tek oyuncuyla boş maç başlatma: ikinci oyuncu gelene kadar lobide bekle. */
+  if (liveCount() < 2) return;
+  if (now < joinGraceUntil) return;
+  /* Herkes aynı meta.startAt üzerinden hesaplar; maç ortasında katılan da
+     aynı bitiş saatini görür. Tur bitmek üzereyse yeni lobi açılır. */
+  const endsAt = lobbyStartAt + ROUND_MS;
+  if (endsAt - now < 30000) {
+    const next = now + LOBBY_MS;
+    lobbyStartAt = next;
+    joinGraceUntil = 0; joinMatchEnd = 0;
+    if (isHost()) writeMeta(next);
+    lobbyMsgEl.className = 'info';
+    lobbyMsgEl.textContent = 'Tur bitmek üzereydi. Yeni tur birazdan başlıyor.';
+    return;
+  }
+  matchEndAt = endsAt;
   inLobby = false; lobbyHoldUntil = 0;
+  joinGraceUntil = 0; joinMatchEnd = 0; lastSoloWrite = 0; aloneSince = 0;
   lobbyEl.style.display = 'none';
+  document.body.classList.remove('in-lobby');
+  lobbyMsgEl.className = '';
   lobbyMsgEl.textContent = '';
   /* Her tur başında sohbet sıfırlanır (tek istemci temizler). */
   resetChat(isHost());
   begin();
+  if (matchEndAt - Date.now() < ROUND_MS - 5000) addFeed('Maça katıldın • kalan ' + mmss(matchEndAt - Date.now()));
   send(performance.now());
 }
 /* Tur bitti: skorlar sıfırlanır, oyuncular lobiye/takım seçimine döner. */
 function endOnlineMatch() {
   if (!started || mode !== 'online' || !me.room) return;
-  started = false; inLobby = true; matchEndAt = 0;
+  started = false; inLobby = true; matchEndAt = 0; aloneSince = 0;
   firing = false; for (const k in keys) keys[k] = false;
   if (document.pointerLockElement) { try { document.exitPointerLock(); } catch (e) {} }
   me.k = 0; me.d = 0; me.by = ''; me.h = {};
@@ -1474,39 +1629,42 @@ function endOnlineMatch() {
   lobbyTitle.textContent = roomLabel(me.room);
   lobbyEl.style.display = 'flex';
   document.body.classList.add('in-lobby');
+  lobbyMsgEl.className = 'info';
   lobbyMsgEl.textContent = 'Tur bitti! Yeni tur için takımını seçebilirsin.';
   addFeed('TUR BİTTİ • yeni tur 15 sn sonra');
   resetChat(isHost());
   send(performance.now());
   refreshLobby(true);
 
+  joinGraceUntil = 0; joinMatchEnd = 0;
   const newStart = Date.now() + LOBBY_MS;
   /* Başka bir istemci lobiyi çoktan yeniden başlattıysa onun geri sayımını kullan. */
   const shared = netCache.meta;
   const sharedFuture = shared && typeof shared.startAt === 'number' && shared.startAt > Date.now();
   lobbyStartAt = sharedFuture ? shared.startAt : newStart;
   lobbyHoldUntil = sharedFuture ? 0 : Date.now() + 3000;
+  if (endMetaTimer) { clearTimeout(endMetaTimer); endMetaTimer = 0; }
   if (sharedFuture) return;
+  /* Tur sonu yarışı: yalnızca host yazar. Diğer istemciler kısa süre bekler;
+     meta hâlâ gelmediyse tek seferlik yedek yazım yapılır (sayacı zıplatmasın). */
   if (isHost()) writeMeta(newStart);
-  else setTimeout(() => {
-    if (!inLobby || !me.room) return;
+  endMetaTimer = setTimeout(() => {
+    endMetaTimer = 0;
+    if (!inLobby || mode !== 'online' || !me.room) return;
     const m = netCache.meta;
-    if (m && typeof m.startAt === 'number' && m.startAt > Date.now()) return;
+    if (m && typeof m.startAt === 'number' && m.startAt > Date.now() + 1000) return;
     writeMeta(Date.now() + LOBBY_MS);
-  }, 2000);
+  }, 2600);
 }
 function writeMeta(startAt) {
-  if (!me.room) return;
+  if (!me.room || mode !== 'online' || started) return;
   fetch(DB_URL + '/players/' + me.room + '/meta.json', { method: 'PUT', body: JSON.stringify({ startAt, since: Date.now() }) })
     .then(r => { if (r.ok) { lobbyStartAt = startAt; lobbyHoldUntil = 0; } })
     .catch(() => {});
 }
 /* Odadaki en küçük kimliğe sahip canlı oyuncu "host" sayılır.
    Böylece tur sonu sohbet temizliği/meta yazımı tek istemcide olur. */
-function isHost(now = performance.now()) {
-  for (const o of others.values()) if (fresh(o, now) && o.id < me.id) return false;
-  return true;
-}
+function isHost(now) { return hostId(now) === me.id; }
 
 /* ================= Sohbet ================= */
 function escapeHtml(s) {
@@ -1615,8 +1773,8 @@ joinBlue.addEventListener('click', () => joinTeam(0));
 joinRed.addEventListener('click', () => joinTeam(1));
 leaveRoomBtn.addEventListener('click', leaveRoom);
 leaveBtn.addEventListener('click', leaveRoom);
-roomsBack.addEventListener('click', () => { roomPick.style.display = 'none'; menu.style.display = 'flex'; onlineBtn.disabled = false; });
-roomsRefresh.addEventListener('click', openRooms);
+roomsBack.addEventListener('click', () => { stopRoomsTimer(); roomPick.style.display = 'none'; menu.style.display = 'flex'; onlineBtn.disabled = false; });
+roomsRefresh.addEventListener('click', () => { loadRooms(false); });
 
 botBtn.addEventListener('click', startBots);
 onlineBtn.addEventListener('click', openRooms);
@@ -1629,6 +1787,8 @@ if (DEBUG) {
     get online() { return online; }, get started() { return started; }, get mode() { return mode; },
     get room() { return me.room; }, get inLobby() { return inLobby; }, get lobbyStartAt() { return lobbyStartAt; },
     get matchEndAt() { return matchEndAt; }, get roundLeft() { return Math.max(0, matchEndAt - Date.now()); },
+    get liveCount() { return liveCount(); }, get host() { return isHost(); }, get isHost() { return isHost(); },
+    get joinGraceUntil() { return joinGraceUntil; }, get joinMatchEnd() { return joinMatchEnd; },
     get chat() { return chatMsgs.slice(); },
     joinRoom: id => joinRoom(id), switchTeam: t => joinTeam(t), sendChat: t => { chatInput.value = t; chatCh = chatCh || 'all'; sendChat(); },
     openChat: k => openChat(k), closeChat: () => closeChat(),
