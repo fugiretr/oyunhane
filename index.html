@@ -328,11 +328,23 @@ footer {
     <button class="category active" onclick="filterCategory('all', this)">Tümü</button>
     <button class="category" onclick="filterCategory('rhythm', this)">Ritim</button>
     <button class="category" onclick="filterCategory('shooter', this)">Nişancı</button>
+    <button class="category" onclick="filterCategory('arena', this)">Arena</button>
 </div>
 
 <h2 class="section-title">🎮 Oyunlar</h2>
 
 <div class="games">
+
+    <div class="card" data-name="son dalga sondalga arena offline hayatta kalma nisanci nişancı dalga boss" data-category="arena shooter">
+        <div class="game-thumb"><img src="images/sondalga.jpg" alt="Son Dalga" loading="lazy"></div>
+        <h2>Son Dalga</h2>
+        <p>Tek başına hayatta kal: dalga dalga gelen düşmanlara ve bosslara karşı arenada savaş.</p>
+        <span class="tag">Arena • Çevrimdışı</span>
+
+        <button class="play-button"
+            onclick="openGame('sondalga.html','Son Dalga')"
+        >OYNA</button>
+    </div>
 
     <div class="card" data-name="nisanci arena online fps cs nisanci" data-category="shooter">
         <div class="game-thumb"><img src="images/nisanci.jpg" alt="Nişancı Arena" loading="lazy"></div>
