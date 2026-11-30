@@ -1,52 +1,435 @@
-<html>
+<!DOCTYPE html>
+<html lang="tr">
 <head>
-
-   <meta content="text/html;charset=utf-8" http-equiv="Content-Type">
-   <meta content="utf-8" http-equiv="encoding">
-   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no, minimal-ui" />
-
-   <title>8 Ball Billiards Classic</title>
-
-   <style>
-      html,body { background: #000000; }
-   </style>
-
-   <script>
-      window.famobi_gameID = "8-ball-billiards-classic";
-      window.famobi_gameJS = [
-         "assets/src/01phaser.js",
-         "assets/src/02Ball.js",
-         "assets/src/03contactListener.js",
-         "assets/src/04billiardPhysics.js",
-         "assets/src/05levelData.js",
-         "assets/src/06maths.js",
-         "assets/src/07vector2d.js",
-         "assets/src/08render.js",
-         "assets/src/09sound.js",
-         "assets/src/10effects.js",
-         "assets/src/11timer.js",
-         "assets/src/12load.js",
-         "assets/src/13mainMenu.js",
-         "assets/src/14setup.js",
-         "assets/src/15gameController.js",
-         "assets/src/16boot.js",
-         function() {
-            
-         }
-      ];
-      (function (document, url, fgJS, firstJS) {
-        fgJS = document.createElement('script');
-        firstJS = document.getElementsByTagName('script')[0];
-        fgJS.src = url + encodeURIComponent(document.location.href);
-        firstJS.parentNode.insertBefore(fgJS, firstJS);
-      })(document, 'assets/js/gameapi/v1.js?e=');
-   </script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bilardo</title>
+<style>
+body{margin:0;background:#1e272e;display:flex;flex-direction:column;align-items:center;justify-content:center;height:100vh;font-family:sans-serif;color:#fff;user-select:none;-webkit-user-select:none;overflow:auto}
+canvas{background:#218c53;border:14px solid #5c3a21;border-radius:12px;cursor:crosshair;max-width:95vw;touch-action:none}
+.p{margin-bottom:10px;display:flex;gap:15px;align-items:center;justify-content:center;flex-wrap:wrap;padding:0 10px}
+.k{padding:5px 12px;border-radius:5px;background:#2f3640;border:2px solid transparent}
+.a{border-color:#f1c40f;background:#353b48;font-weight:bold}
+select,button{padding:6px 12px;border:none;border-radius:5px;font-weight:bold;cursor:pointer}
+button{background:#e67e22;color:#fff}
+#d{margin-top:8px;font-size:14px;color:#f1c40f;font-weight:bold;text-align:center;padding:0 10px}
+</style>
 </head>
-
 <body>
-  <center>
-      <div id="mygame"></div>
-  </center>
-</body>
+<div class="p">
+    <select id="m" onchange="newGame()">
+        <option value="2p">2 Kişilik (Sırayla)</option>
+        <option value="bot">Bota Karşı</option>
+    </select>
+    <div id="k1" class="k a">1. Oyuncu: <span id="s1">0</span></div>
+    <div id="k2" class="k"><span id="i2">2. Oyuncu</span>: <span id="s2">0</span></div>
+    <button onclick="newGame()">Yeniden Başlat</button>
+</div>
+<canvas id="c" width="760" height="380"></canvas>
+<div id="d">Sıra: 1. Oyuncu</div>
 
+<script>
+const canvas = document.getElementById("c");
+const ctx = canvas.getContext("2d");
+const statusEl = document.getElementById("d");
+
+const W = 760, H = 380;
+const R = 11;          // top yarıçapı
+const POCKET_R = 19;   // delik yakalama yarıçapı
+const FRICTION = 0.982;
+const MAX_POWER = 20;  // sekme hızı (tıkanmayı önlemek için sınırlı)
+
+const COLORS = ["#f1c40f","#2980b9","#e74c3c","#8e44ad","#e67e22","#27ae60","#c0392b","#2c3e50","#f39c12","#16a085"];
+
+let balls = [];
+let pockets = [];
+let mode = "2p";
+let turn = 1;
+let score1 = 0, score2 = 0;
+let state = "idle";               // idle | moving | over
+let shot = { potted: 0, scratch: false };
+let dragging = false, dragX = 0, dragY = 0;
+let botTimer = null;
+
+/* ---------- yardımcılar ---------- */
+function cueBall(){ return balls.find(b => b.cue); }
+function objectBalls(){ return balls.filter(b => !b.cue); }
+function moving(){ return balls.some(b => b.vx !== 0 || b.vy !== 0); }
+
+function distToSegment(px, py, x0, y0, x1, y1){
+    const dx = x1 - x0, dy = y1 - y0;
+    const len = dx * dx + dy * dy;
+    let t = len ? ((px - x0) * dx + (py - y0) * dy) / len : 0;
+    t = Math.max(0, Math.min(1, t));
+    return Math.hypot(px - (x0 + t * dx), py - (y0 + t * dy));
+}
+
+function pocketHit(x0, y0, x1, y1){
+    for (const p of pockets){
+        if (distToSegment(p.x, p.y, x0, y0, x1, y1) < POCKET_R) return p;
+    }
+    return null;
+}
+
+/* ---------- oyunu kur ---------- */
+function newGame(){
+    if (botTimer){ clearTimeout(botTimer); botTimer = null; }
+
+    mode = document.getElementById("m").value;
+    document.getElementById("i2").textContent = mode === "bot" ? "Bot" : "2. Oyuncu";
+
+    score1 = 0; score2 = 0; turn = 1;
+    state = "idle";
+    shot = { potted: 0, scratch: false };
+    dragging = false;
+
+    pockets = [
+        { x: 15, y: 15 }, { x: 380, y: 10 }, { x: 745, y: 15 },
+        { x: 15, y: 365 }, { x: 380, y: 370 }, { x: 745, y: 365 }
+    ];
+
+    balls = [{ x: 180, y: 190, vx: 0, vy: 0, color: "#fff", cue: true }];
+
+    // 4 sıralı tam üçgen: 1 + 2 + 3 + 4 = 10 top
+    let n = 0;
+    for (let col = 0; col < 4; col++){
+        for (let row = 0; row <= col; row++){
+            balls.push({
+                x: 530 + col * 20.3,
+                y: 190 + (row - col / 2) * 23.1,
+                vx: 0, vy: 0,
+                color: COLORS[n++],
+                cue: false
+            });
+        }
+    }
+
+    updateUI();
+}
+
+function updateUI(){
+    document.getElementById("s1").textContent = score1;
+    document.getElementById("s2").textContent = score2;
+
+    const over = state === "over";
+    document.getElementById("k1").className = "k" + (turn === 1 && !over ? " a" : "");
+    document.getElementById("k2").className = "k" + (turn === 2 && !over ? " a" : "");
+
+    if (over){
+        const p2 = mode === "bot" ? "Bot" : "2. Oyuncu";
+        if (score1 > score2)      statusEl.textContent = "Bitti! 1. Oyuncu kazandı (" + score1 + "-" + score2 + ")";
+        else if (score2 > score1) statusEl.textContent = "Bitti! " + p2 + " kazandı (" + score2 + "-" + score1 + ")";
+        else                      statusEl.textContent = "Bitti! Berabere (" + score1 + "-" + score2 + ")";
+        return;
+    }
+
+    let ad = turn === 1 ? "1. Oyuncu" : (mode === "bot" ? "Bot" : "2. Oyuncu");
+    if (mode === "bot" && turn === 2 && state === "idle") ad += " (düşünüyor...)";
+    statusEl.textContent = "Sıra: " + ad;
+}
+
+/* ---------- vuruş ---------- */
+function shoot(vx, vy){
+    const cue = cueBall();
+    if (!cue || state !== "idle") return;
+
+    cue.vx = vx;
+    cue.vy = vy;
+    shot = { potted: 0, scratch: false };
+    state = "moving";
+    updateUI();
+}
+
+/* ---------- fare / dokunmatik ---------- */
+function toTable(e){
+    const r = canvas.getBoundingClientRect();
+    return {
+        x: (e.clientX - r.left) * (W / r.width),
+        y: (e.clientY - r.top) * (H / r.height)
+    };
+}
+
+canvas.addEventListener("pointerdown", e => {
+    if (state !== "idle") return;
+    if (mode === "bot" && turn === 2) return;
+    const p = toTable(e);
+    const cue = cueBall();
+    if (!cue) return;
+
+    if (Math.hypot(p.x - cue.x, p.y - cue.y) <= R + 30){
+        dragging = true;
+        dragX = p.x;
+        dragY = p.y;
+        if (canvas.setPointerCapture) { try { canvas.setPointerCapture(e.pointerId); } catch (err) {} }
+        e.preventDefault();
+    }
+});
+
+window.addEventListener("pointermove", e => {
+    if (!dragging) return;
+    const p = toTable(e);
+    dragX = p.x;
+    dragY = p.y;
+    e.preventDefault();
+}, { passive: false });
+
+window.addEventListener("pointerup", e => {
+    if (!dragging) return;
+    dragging = false;
+
+    const p = toTable(e);
+    const cue = cueBall();
+    if (!cue) return;
+
+    const dx = cue.x - p.x, dy = cue.y - p.y;
+    const m = Math.hypot(dx, dy);
+    if (m < 6) return;                       // çok küçük çekme: vuruş yok
+
+    const power = Math.min(m * 0.14, MAX_POWER);
+    const a = Math.atan2(dy, dx);
+    shoot(Math.cos(a) * power, Math.sin(a) * power);
+});
+
+window.addEventListener("pointercancel", () => { dragging = false; });
+window.addEventListener("blur", () => { dragging = false; });
+
+/* ---------- deliğe düşme ---------- */
+function respawnCue(cue){
+    const spots = [{ x: 180, y: 190 }];
+    for (let i = 0; i < 24; i++){
+        spots.push({
+            x: 120 + Math.random() * 200,
+            y: 60 + Math.random() * 260
+        });
+    }
+    for (const s of spots){
+        if (s.x < R || s.x > W - R || s.y < R || s.y > H - R) continue;
+        if (balls.some(o => o !== cue && Math.hypot(o.x - s.x, o.y - s.y) < R * 2 + 2)) continue;
+        cue.x = s.x; cue.y = s.y; cue.vx = 0; cue.vy = 0;
+        return;
+    }
+    cue.x = 180; cue.y = 190; cue.vx = 0; cue.vy = 0;
+}
+
+function pot(b){
+    const i = balls.indexOf(b);
+    if (i < 0) return;
+
+    if (b.cue){
+        shot.scratch = true;
+        if (turn === 1) score1 = Math.max(0, score1 - 5);
+        else            score2 = Math.max(0, score2 - 5);
+        respawnCue(b);
+    } else {
+        balls.splice(i, 1);
+        shot.potted++;
+        if (turn === 1) score1 += 10;
+        else            score2 += 10;
+    }
+    updateUI();
+}
+
+/* ---------- fizik ---------- */
+function physics(dt){
+    const potted = [];
+
+    for (const b of balls){
+        if (b.vx === 0 && b.vy === 0) continue;
+
+        const x0 = b.x, y0 = b.y;
+        b.x += b.vx * dt;
+        b.y += b.vy * dt;
+
+        const s = Math.pow(FRICTION, dt);
+        b.vx *= s;
+        b.vy *= s;
+        if (Math.abs(b.vx) < 0.05) b.vx = 0;
+        if (Math.abs(b.vy) < 0.05) b.vy = 0;
+
+        // duvar (önce masaya geri al)
+        if (b.x < R){ b.x = R; b.vx = Math.abs(b.vx) * 0.85; }
+        else if (b.x > W - R){ b.x = W - R; b.vx = -Math.abs(b.vx) * 0.85; }
+        if (b.y < R){ b.y = R; b.vy = Math.abs(b.vy) * 0.85; }
+        else if (b.y > H - R){ b.y = H - R; b.vy = -Math.abs(b.vy) * 0.85; }
+
+        // delik: bu adımda kat edilen yolun tamamına bak (hızlı top deliği atlamasın)
+        if (pocketHit(x0, y0, b.x, b.y)) potted.push(b);
+    }
+
+    for (const b of potted) pot(b);
+
+    // top-top çarpışması
+    for (let i = 0; i < balls.length; i++){
+        for (let j = i + 1; j < balls.length; j++){
+            const a = balls[i], b = balls[j];
+            const dx = b.x - a.x, dy = b.y - a.y;
+            const dist = Math.hypot(dx, dy);
+            if (dist <= 0 || dist >= R * 2) continue;
+
+            const nx = dx / dist, ny = dy / dist;
+            const overlap = (R * 2 - dist) / 2;
+            a.x -= nx * overlap; a.y -= ny * overlap;
+            b.x += nx * overlap; b.y += ny * overlap;
+
+            const vn = (b.vx - a.vx) * nx + (b.vy - a.vy) * ny;
+            if (vn >= 0) continue;              // yaklaşmıyorlarsa dokunma
+
+            a.vx += vn * nx; a.vy += vn * ny;
+            b.vx -= vn * nx; b.vy -= vn * ny;
+        }
+    }
+
+    // çarpışma itmesi bir topu deliğe soktuysa onu da düşür
+    for (const b of balls.filter(o => pocketHit(o.x, o.y, o.x, o.y))) pot(b);
+}
+
+/* ---------- bot ---------- */
+function clearPath(x0, y0, x1, y1, ignore){
+    for (const o of balls){
+        if (ignore.includes(o)) continue;
+        if (distToSegment(o.x, o.y, x0, y0, x1, y1) < R * 2 - 0.5) return false;
+    }
+    return true;
+}
+
+function angleDiff(a, b){
+    let d = a - b;
+    while (d > Math.PI) d -= Math.PI * 2;
+    while (d < -Math.PI) d += Math.PI * 2;
+    return d;
+}
+
+function botShoot(){
+    botTimer = null;
+    if (mode !== "bot" || turn !== 2 || state !== "idle") return;
+
+    const cue = cueBall();
+    const targets = objectBalls();
+    if (!cue || !targets.length) return;
+
+    let best = null;
+
+    for (const t of targets){
+        for (const p of pockets){
+            const toPocket = Math.atan2(p.y - t.y, p.x - t.x);
+            const gx = t.x - Math.cos(toPocket) * (R * 2 + 1);
+            const gy = t.y - Math.sin(toPocket) * (R * 2 + 1);
+
+            if (!clearPath(cue.x, cue.y, gx, gy, [t, cue])) continue;   // vuruş yolu kapalı
+            if (!clearPath(t.x, t.y, p.x, p.y, [t, cue])) continue;     // delik yolu kapalı
+
+            const toBall = Math.atan2(t.y - cue.y, t.x - cue.x);
+            const cut = Math.abs(angleDiff(toBall, toPocket));
+            if (cut > 1.2) continue;                             // çok ince kesim
+
+            const cost = Math.hypot(cue.x - t.x, cue.y - t.y)
+                       + Math.hypot(t.x - p.x, t.y - p.y)
+                       + cut * 160;
+            if (!best || cost < best.cost) best = { t, gx, gy, cost };
+        }
+    }
+
+    let angle, power;
+
+    if (best){
+        angle = Math.atan2(best.gy - cue.y, best.gx - cue.x) + (Math.random() - 0.5) * 0.03;
+        power = Math.min(MAX_POWER, 10 + Math.hypot(best.t.x - cue.x, best.t.y - cue.y) * 0.04 + Math.random() * 2);
+    } else {
+        // temiz açı yok: en yakın topa orta güçle vur
+        let near = targets[0], nd = Infinity;
+        for (const t of targets){
+            const d = Math.hypot(t.x - cue.x, t.y - cue.y);
+            if (d < nd){ nd = d; near = t; }
+        }
+        angle = Math.atan2(near.y - cue.y, near.x - cue.x) + (Math.random() - 0.5) * 0.05;
+        power = 10 + Math.random() * 4;
+    }
+
+    shoot(Math.cos(angle) * power, Math.sin(angle) * power);
+}
+
+/* ---------- çizim ---------- */
+function draw(){
+    ctx.clearRect(0, 0, W, H);
+
+    for (const p of pockets){
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, POCKET_R, 0, Math.PI * 2);
+        ctx.fillStyle = "#0b0f12";
+        ctx.fill();
+    }
+
+    if (dragging){
+        const cue = cueBall();
+        if (cue){
+            const dx = cue.x - dragX, dy = cue.y - dragY;
+            const len = Math.hypot(dx, dy);
+            if (len > 6){
+                const k = Math.min(len, 130) / len;
+                ctx.beginPath();
+                ctx.moveTo(cue.x, cue.y);
+                ctx.lineTo(cue.x + dx * k, cue.y + dy * k);
+                ctx.strokeStyle = "rgba(255,255,255,0.8)";
+                ctx.lineWidth = 3;
+                ctx.stroke();
+            }
+            ctx.beginPath();
+            ctx.arc(dragX, dragY, 4, 0, Math.PI * 2);
+            ctx.fillStyle = "rgba(241,196,15,0.9)";
+            ctx.fill();
+        }
+    }
+
+    for (const b of balls){
+        ctx.beginPath();
+        ctx.arc(b.x, b.y, R, 0, Math.PI * 2);
+        ctx.fillStyle = b.color;
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.arc(b.x - 3, b.y - 3, 3.5, 0, Math.PI * 2);
+        ctx.fillStyle = "rgba(255,255,255,0.4)";
+        ctx.fill();
+
+        if (b.cue && state === "idle" && !(mode === "bot" && turn === 2)){
+            ctx.beginPath();
+            ctx.arc(b.x, b.y, R + 3, 0, Math.PI * 2);
+            ctx.strokeStyle = "rgba(241,196,15,0.85)";
+            ctx.lineWidth = 2;
+            ctx.stroke();
+        }
+    }
+}
+
+/* ---------- ana döngü ---------- */
+function frame(){
+    if (state === "moving"){
+        physics(0.5);
+        physics(0.5);
+
+        if (!moving()){
+            state = "idle";
+
+            const scored = shot.potted > 0 && !shot.scratch;
+            if (!scored) turn = turn === 1 ? 2 : 1;   // top girmediyse / faul varsa sıra değişir
+
+            shot = { potted: 0, scratch: false };
+
+            if (objectBalls().length === 0) state = "over";
+            updateUI();
+        }
+    }
+
+    if (mode === "bot" && turn === 2 && state === "idle" && !botTimer && objectBalls().length > 0){
+        botTimer = setTimeout(botShoot, 700);
+    }
+
+    draw();
+    requestAnimationFrame(frame);
+}
+
+newGame();
+frame();
+</script>
+</body>
 </html>
