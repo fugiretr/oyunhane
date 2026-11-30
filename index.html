@@ -418,6 +418,90 @@ footer {
 }
 .admin-bar button:hover { background: #34354c; }
 .admin-body { flex: 1; overflow: auto; padding: 24px 7%; }
+
+/* ---- Yenilikler penceresi ---- */
+.news-modal {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(8, 9, 15, .82);
+    backdrop-filter: blur(4px);
+    z-index: 1200;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+}
+.news-modal.open { display: flex; }
+
+.news-card {
+    width: 100%;
+    max-width: 500px;
+    max-height: 88vh;
+    overflow: auto;
+    background: #171827;
+    border: 1px solid #34354c;
+    border-radius: 18px;
+    padding: 24px 24px 20px;
+    box-shadow: 0 24px 70px rgba(0, 0, 0, .6);
+    animation: newsIn .22s ease-out;
+}
+@keyframes newsIn {
+    from { opacity: 0; transform: translateY(14px) scale(.98); }
+    to   { opacity: 1; transform: none; }
+}
+
+.news-badge {
+    display: inline-block;
+    background: rgba(121, 103, 245, .16);
+    border: 1px solid rgba(121, 103, 245, .5);
+    color: #b7aaff;
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 1.2px;
+    border-radius: 20px;
+    padding: 4px 11px;
+    margin-bottom: 12px;
+}
+.news-card h2 { font-size: 24px; margin-bottom: 3px; }
+.news-sub { color: #8f90a8; font-size: 13px; margin-bottom: 18px; }
+
+.news-section { margin-bottom: 16px; }
+.news-section h3 {
+    font-size: 12px;
+    text-transform: uppercase;
+    letter-spacing: .9px;
+    color: #f5c542;
+    margin-bottom: 9px;
+}
+.news-section.future h3 { color: #b7aaff; }
+
+.news-list { list-style: none; display: flex; flex-direction: column; gap: 9px; }
+.news-list li {
+    background: #10111b;
+    border: 1px solid #292b40;
+    border-radius: 11px;
+    padding: 11px 13px;
+    font-size: 14px;
+    line-height: 1.4;
+    color: #d8d7e6;
+}
+.news-list li b { color: #fff; font-weight: 700; }
+.news-list li span { display: block; color: #9a9ab0; font-size: 12.5px; margin-top: 2px; }
+
+.news-ok {
+    width: 100%;
+    background: #7967f5;
+    color: #fff;
+    border: 0;
+    border-radius: 11px;
+    padding: 13px;
+    font-size: 15px;
+    font-weight: 700;
+    cursor: pointer;
+    margin-top: 4px;
+}
+.news-ok:hover { background: #9385ff; }
+.news-hint { text-align: center; color: #6f7089; font-size: 12px; margin-top: 10px; }
 </style>
 </head>
 
@@ -538,6 +622,52 @@ footer {
 <footer>
     OYUNHANE © 2026 | İyi eğlenceler!
 </footer>
+
+<div class="news-modal" id="newsModal">
+    <div class="news-card" role="dialog" aria-modal="true" aria-labelledby="newsTitle">
+        <div class="news-badge">YENİLİKLER</div>
+        <h2 id="newsTitle">Neler yeni?</h2>
+        <p class="news-sub">Siteye son eklenenler</p>
+
+        <div class="news-section">
+            <ul class="news-list">
+                <li>
+                    <b>Bilardo oyunu eklendi</b>
+                    <span>2 kişilik sırayla ya da bota karşı oynanır.</span>
+                </li>
+                <li>
+                    <b>Geometry Dash küçültüldü</b>
+                    <span>Daha kompakt hale getirildi.</span>
+                </li>
+            </ul>
+        </div>
+
+        <div class="news-section future">
+            <h3>İleride yapacaklarımız</h3>
+            <ul class="news-list">
+                <li>
+                    <b>İsteyen kendi oyununu ekleyebilecek</b>
+                    <span>Oyununu yükle, kendi kartınla siteye ekle.</span>
+                </li>
+                <li>
+                    <b>Admin panelinden oyun ekleme</b>
+                    <span>Panelden oyun ekleme, düzenleme ve silme.</span>
+                </li>
+                <li>
+                    <b>Yeni oyunlar ve kategoriler</b>
+                    <span>Yeni oyunlar eklemeye devam.</span>
+                </li>
+                <li>
+                    <b>Skor tablosu ve oyuncu profilleri</b>
+                    <span>En yüksek skorlar ve oyuncu profilleri.</span>
+                </li>
+            </ul>
+        </div>
+
+        <button class="news-ok" onclick="closeNews()">Anladım</button>
+        <div class="news-hint">Kapatmak için Esc</div>
+    </div>
+</div>
 
 <div class="game-modal" id="gameModal">
     <div class="game-bar">
@@ -700,10 +830,29 @@ function closeAdminPanel() {
     document.getElementById("adminPanel").classList.remove("open");
 }
 
+/* ---- Yenilikler penceresi ---- */
+function openNews() {
+    document.getElementById("newsModal").classList.add("open");
+}
+
+function closeNews() {
+    document.getElementById("newsModal").classList.remove("open");
+}
+
+document.getElementById("newsModal").addEventListener("click", e => {
+    if (e.target.id === "newsModal") closeNews();
+});
+
+window.addEventListener("load", () => {
+    setTimeout(openNews, 300);
+});
+
 document.addEventListener("keydown", e => {
     if (e.key !== "Escape") return;
 
-    if (document.getElementById("adminPanel").classList.contains("open")) {
+    if (document.getElementById("newsModal").classList.contains("open")) {
+        closeNews();
+    } else if (document.getElementById("adminPanel").classList.contains("open")) {
         closeAdminPanel();
     } else if (document.getElementById("adminLogin").classList.contains("open")) {
         closeAdminLogin();
