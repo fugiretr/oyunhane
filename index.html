@@ -292,6 +292,132 @@ footer {
 }
 .game-bar a:hover, .game-bar button:hover { background: #9385ff; }
 .game-modal iframe { flex: 1; width: 100%; border: 0; background: #000; }
+
+/* ---- Admin girişi ---- */
+.admin-link {
+    background: rgba(245, 197, 66, .1);
+    border: 1px solid rgba(245, 197, 66, .45);
+    color: #f5c542;
+    font-weight: 700;
+    font-size: 13px;
+    letter-spacing: .3px;
+    border-radius: 20px;
+    padding: 8px 16px;
+    cursor: pointer;
+    transition: background .15s, border-color .15s;
+}
+.admin-link:hover { background: rgba(245, 197, 66, .2); border-color: #f5c542; }
+
+.admin-modal {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(8, 9, 15, .8);
+    backdrop-filter: blur(3px);
+    z-index: 1100;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+}
+.admin-modal.open { display: flex; }
+
+.admin-card {
+    width: 100%;
+    max-width: 380px;
+    background: #171827;
+    border: 1px solid #34354c;
+    border-radius: 16px;
+    padding: 26px;
+    box-shadow: 0 20px 60px rgba(0, 0, 0, .55);
+}
+.admin-card h2 { color: #f5c542; font-size: 22px; margin-bottom: 6px; }
+.admin-card p { color: #aaaabd; font-size: 13px; margin-bottom: 18px; }
+
+.admin-field { position: relative; }
+.admin-field input {
+    width: 100%;
+    padding: 13px 46px 13px 13px;
+    background: #10111b;
+    border: 1px solid #44415f;
+    border-radius: 9px;
+    color: white;
+    font-size: 15px;
+    outline: none;
+}
+.admin-field input:focus { border-color: #f5c542; }
+
+.eye-btn {
+    position: absolute;
+    right: 6px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 34px;
+    height: 34px;
+    border: 0;
+    background: transparent;
+    color: #9a9ab0;
+    cursor: pointer;
+    border-radius: 7px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+.eye-btn:hover { color: #f5c542; background: rgba(255, 255, 255, .06); }
+.eye-btn svg { width: 20px; height: 20px; }
+.eye-btn .eye-slash { display: none; }
+.eye-btn.showing .eye-open { display: none; }
+.eye-btn.showing .eye-slash { display: block; }
+
+.admin-error {
+    color: #ff8080;
+    font-size: 13px;
+    min-height: 17px;
+    margin-top: 10px;
+}
+.admin-actions { display: flex; gap: 10px; margin-top: 12px; }
+.admin-actions button {
+    flex: 1;
+    border: 0;
+    border-radius: 9px;
+    padding: 12px;
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
+}
+.admin-ok { background: #f5c542; color: #171827; }
+.admin-ok:hover { background: #ffd75e; }
+.admin-cancel { background: #292b40; color: #d8d7e6; }
+.admin-cancel:hover { background: #34354c; }
+
+.admin-panel {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: #10111b;
+    z-index: 1150;
+    flex-direction: column;
+}
+.admin-panel.open { display: flex; }
+.admin-bar {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 12px 16px;
+    background: #171827;
+    border-bottom: 1px solid #292b40;
+}
+.admin-bar .admin-title { flex: 1; font-weight: 800; color: #f5c542; letter-spacing: .5px; }
+.admin-bar button {
+    background: #292b40;
+    color: white;
+    border: 0;
+    border-radius: 8px;
+    padding: 9px 14px;
+    font-size: 14px;
+    cursor: pointer;
+}
+.admin-bar button:hover { background: #34354c; }
+.admin-body { flex: 1; overflow: auto; padding: 24px 7%; }
 </style>
 </head>
 
@@ -303,6 +429,7 @@ footer {
     <div class="header-right">
         <div class="online" id="onlineBox"><span class="dot"></span><b id="onlineCount">1</b> kişi aktif</div>
         <div class="header-text">Ücretsiz tarayıcı oyunları</div>
+        <button class="admin-link" onclick="openAdminLogin()">Admin Giriş</button>
     </div>
 </header>
 
@@ -421,6 +548,47 @@ footer {
     <iframe id="gameFrame" allow="fullscreen; autoplay; pointer-lock" allowfullscreen></iframe>
 </div>
 
+<div class="admin-modal" id="adminLogin">
+    <div class="admin-card">
+        <h2>Admin Giriş</h2>
+        <p>Devam etmek için yönetici şifresini gir.</p>
+
+        <form onsubmit="submitAdminLogin(event)">
+            <div class="admin-field">
+                <input type="password" id="adminPass" placeholder="Şifre" autocomplete="off" spellcheck="false" onkeydown="adminKeydown(event)">
+                <button type="button" class="eye-btn" id="adminEye" aria-label="Şifreyi göster" onclick="toggleAdminPass(event)">
+                    <svg class="eye-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/>
+                        <circle cx="12" cy="12" r="3"/>
+                    </svg>
+                    <svg class="eye-slash" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/>
+                        <circle cx="12" cy="12" r="3"/>
+                        <path d="M3 3l18 18"/>
+                    </svg>
+                </button>
+            </div>
+
+            <div class="admin-error" id="adminError"></div>
+
+            <div class="admin-actions">
+                <button type="button" class="admin-cancel" onclick="closeAdminLogin()">İptal</button>
+                <button type="submit" class="admin-ok">Giriş</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="admin-panel" id="adminPanel">
+    <div class="admin-bar">
+        <span class="admin-title">Admin Panel</span>
+        <button onclick="closeAdminPanel()">✕ Kapat</button>
+    </div>
+    <div class="admin-body" id="adminBody">
+        <!-- Admin içeriği buraya eklenecek -->
+    </div>
+</div>
+
 <script>
 let selectedCategory = "all";
 
@@ -473,8 +641,75 @@ function closeGame() {
     document.getElementById("gameModal").classList.remove("open");
 }
 
+/* ---- Admin girişi ---- */
+const ADMIN_PASSWORD = "FUGIRE+MAH_LEADER123";
+
+function openAdminLogin() {
+    const modal = document.getElementById("adminLogin");
+    const input = document.getElementById("adminPass");
+
+    input.value = "";
+    input.type = "password";
+    document.getElementById("adminEye").classList.remove("showing");
+    document.getElementById("adminEye").setAttribute("aria-label", "Şifreyi göster");
+    document.getElementById("adminError").textContent = "";
+
+    modal.classList.add("open");
+    setTimeout(() => input.focus(), 50);
+}
+
+function closeAdminLogin() {
+    document.getElementById("adminLogin").classList.remove("open");
+}
+
+function toggleAdminPass(event) {
+    if (event) event.preventDefault();
+
+    const input = document.getElementById("adminPass");
+    const eye = document.getElementById("adminEye");
+    const showing = input.type === "password";
+
+    input.type = showing ? "text" : "password";
+    eye.classList.toggle("showing", showing);
+    eye.setAttribute("aria-label", showing ? "Şifreyi gizle" : "Şifreyi göster");
+    input.focus();
+}
+
+function adminKeydown(event) {
+    if (event.key === "Enter") {
+        event.preventDefault();
+        submitAdminLogin(event);
+    }
+}
+
+function submitAdminLogin(event) {
+    if (event) event.preventDefault();
+
+    const value = document.getElementById("adminPass").value;
+
+    if (value === ADMIN_PASSWORD) {
+        closeAdminLogin();
+        document.getElementById("adminPanel").classList.add("open");
+    } else {
+        document.getElementById("adminError").textContent = "Şifre yanlış. Tekrar dene.";
+        document.getElementById("adminPass").select();
+    }
+}
+
+function closeAdminPanel() {
+    document.getElementById("adminPanel").classList.remove("open");
+}
+
 document.addEventListener("keydown", e => {
-    if (e.key === "Escape") closeGame();
+    if (e.key !== "Escape") return;
+
+    if (document.getElementById("adminPanel").classList.contains("open")) {
+        closeAdminPanel();
+    } else if (document.getElementById("adminLogin").classList.contains("open")) {
+        closeAdminLogin();
+    } else {
+        closeGame();
+    }
 });
 
 /* ---- Aktif kişi sayacı ----
