@@ -234,6 +234,14 @@ main {
     font-size: 12px;
 }
 
+.author {
+    color: #f5c542;
+    font-size: 13px;
+    font-weight: bold;
+    margin-top: 8px;
+    margin-bottom: 6px;
+}
+
 .no-results {
     display: none;
     color: #aaaabd;
@@ -1518,6 +1526,17 @@ async function fetchMeta(id) {
     }
 }
 
+function categoryLabel(category) {
+    const map = {
+        rhythm: "Ritim",
+        shooter: "Nişancı",
+        arena: "Arena",
+        sports: "Spor",
+        other: "Diğer"
+    };
+    return map[category] || "Diğer";
+}
+
 function buildCommunityCard(id, meta) {
     const card = document.createElement("div");
     card.className = "card";
@@ -1549,19 +1568,23 @@ function buildCommunityCard(id, meta) {
     const title = document.createElement("h2");
     title.textContent = meta.name || "Oyun";
 
-    const desc = document.createElement("p");
-    desc.textContent = meta.desc || "";
-
     const tag = document.createElement("span");
     tag.className = "tag";
-    tag.textContent = "Topluluk • " + (meta.author || "Anonim");
+    tag.textContent = categoryLabel(meta.category);
+
+    const author = document.createElement("div");
+    author.className = "author";
+    author.textContent = "Yapımcı: " + (meta.author || "Anonim");
+
+    const desc = document.createElement("p");
+    desc.textContent = meta.desc || "";
 
     const button = document.createElement("button");
     button.className = "play-button";
     button.textContent = "OYNA";
     button.addEventListener("click", () => openSubmitted(id, meta.name || "Oyun"));
 
-    card.append(thumb, title, desc, tag, button);
+    card.append(thumb, title, tag, author, desc, button);
     return card;
 }
 
