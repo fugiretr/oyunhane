@@ -158,6 +158,7 @@ main {
     border-radius: 15px;
     padding: 22px;
     transition: .2s;
+    position: relative;
 }
 
 .card:hover {
@@ -182,6 +183,7 @@ main {
     overflow: hidden;
     margin-bottom: 18px;
     background: #171827;
+    position: relative;
 }
 .game-thumb img {
     width: 100%;
@@ -267,7 +269,7 @@ footer {
     position: fixed;
     inset: 0;
     background: #000;
-    z-index: 1000;
+    z-index: 1300;
     flex-direction: column;
 }
 .game-modal.open { display: flex; }
@@ -502,6 +504,220 @@ footer {
 }
 .news-ok:hover { background: #9385ff; }
 .news-hint { text-align: center; color: #6f7089; font-size: 12px; margin-top: 10px; }
+
+/* ---- Oyun ekleme ---- */
+.add-game-link {
+    background: rgba(121, 103, 245, .16);
+    border: 1px solid rgba(121, 103, 245, .55);
+    color: #c3b9ff;
+    font-weight: 700;
+    font-size: 13px;
+    letter-spacing: .3px;
+    border-radius: 20px;
+    padding: 8px 16px;
+    cursor: pointer;
+    transition: background .15s, border-color .15s, color .15s;
+}
+.add-game-link:hover { background: rgba(121, 103, 245, .32); border-color: #a99cff; color: #fff; }
+
+.submit-modal {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(8, 9, 15, .82);
+    backdrop-filter: blur(4px);
+    z-index: 1250;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+}
+.submit-modal.open { display: flex; }
+
+.submit-card {
+    width: 100%;
+    max-width: 540px;
+    max-height: 90vh;
+    overflow: auto;
+    background: #171827;
+    border: 1px solid #34354c;
+    border-radius: 18px;
+    padding: 24px;
+    box-shadow: 0 24px 70px rgba(0, 0, 0, .6);
+    animation: newsIn .22s ease-out;
+}
+.submit-card h2 { font-size: 22px; margin-bottom: 4px; }
+.submit-sub { color: #8f90a8; font-size: 13px; margin-bottom: 14px; }
+
+.submit-note {
+    background: rgba(245, 197, 66, .08);
+    border: 1px solid rgba(245, 197, 66, .35);
+    color: #e8d9a6;
+    font-size: 12.5px;
+    line-height: 1.5;
+    padding: 10px 12px;
+    border-radius: 10px;
+    margin-bottom: 16px;
+}
+.submit-note b { color: #f5c542; }
+
+.submit-row { margin-bottom: 12px; }
+.submit-row label {
+    display: block;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: #a9a9c0;
+    margin-bottom: 6px;
+}
+.submit-row input[type="text"],
+.submit-row textarea,
+.submit-row select {
+    width: 100%;
+    background: #10111b;
+    border: 1px solid #44415f;
+    border-radius: 9px;
+    color: #fff;
+    font-size: 14px;
+    padding: 11px 12px;
+    outline: none;
+    font-family: inherit;
+}
+.submit-row input[type="text"]:focus,
+.submit-row textarea:focus,
+.submit-row select:focus { border-color: #7967f5; }
+.submit-row textarea { resize: vertical; min-height: 72px; }
+.submit-row input[type="file"] { width: 100%; font-size: 12.5px; color: #a9a9c0; }
+
+.file-hint { font-size: 11.5px; color: #6f7089; margin-top: 5px; line-height: 1.4; }
+.file-hint.bad { color: #ff8080; }
+
+.submit-status { font-size: 13px; min-height: 18px; margin-top: 10px; line-height: 1.45; }
+.submit-status.ok { color: #7ee2a8; }
+.submit-status.err { color: #ff8080; }
+
+.submit-actions { display: flex; gap: 10px; margin-top: 14px; }
+.submit-actions button {
+    flex: 1;
+    border: 0;
+    border-radius: 10px;
+    padding: 12px;
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
+}
+.submit-cancel { background: #292b40; color: #d8d7e6; }
+.submit-cancel:hover { background: #34354c; }
+.submit-send { background: #7967f5; color: #fff; }
+.submit-send:hover { background: #9385ff; }
+.submit-send:disabled { opacity: .55; cursor: wait; }
+
+/* ---- Topluluk kartı ---- */
+.community-badge {
+    position: absolute;
+    top: 8px;
+    left: 8px;
+    background: rgba(12, 13, 22, .82);
+    border: 1px solid rgba(121, 103, 245, .6);
+    color: #c3b9ff;
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: .7px;
+    padding: 3px 8px;
+    border-radius: 20px;
+    z-index: 2;
+}
+.thumb-fallback {
+    width: 100%;
+    height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 54px;
+    font-weight: 800;
+    color: #fff;
+    text-transform: uppercase;
+    background: linear-gradient(135deg, #3b2e7a, #1b1d2d);
+}
+
+/* ---- Admin: oyun başvuruları ---- */
+.admin-section-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-bottom: 16px;
+}
+.admin-section-head h3 { color: #f5c542; font-size: 17px; letter-spacing: .4px; }
+.admin-refresh {
+    background: #292b40;
+    color: #d8d7e6;
+    border: 0;
+    border-radius: 8px;
+    padding: 8px 13px;
+    font-size: 13px;
+    cursor: pointer;
+}
+.admin-refresh:hover { background: #34354c; }
+.admin-empty { color: #8f90a8; font-size: 14px; }
+
+.admin-game {
+    background: #171827;
+    border: 1px solid #303249;
+    border-radius: 12px;
+    padding: 14px 16px;
+    margin-bottom: 12px;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    flex-wrap: wrap;
+}
+.admin-game .ag-thumb {
+    width: 54px;
+    height: 54px;
+    border-radius: 10px;
+    overflow: hidden;
+    flex: 0 0 auto;
+    background: linear-gradient(135deg, #3b2e7a, #1b1d2d);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 800;
+    font-size: 20px;
+    text-transform: uppercase;
+}
+.admin-game .ag-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.admin-game .ag-info { flex: 1; min-width: 190px; }
+.admin-game .ag-info b { font-size: 15px; }
+.admin-game .ag-info span { display: block; color: #9a9ab0; font-size: 12.5px; margin-top: 3px; line-height: 1.45; }
+.admin-game .st {
+    font-size: 10.5px;
+    font-weight: 800;
+    letter-spacing: .5px;
+    padding: 3px 9px;
+    border-radius: 20px;
+    white-space: nowrap;
+}
+.st.pending { background: rgba(245, 197, 66, .14); color: #f5c542; border: 1px solid rgba(245, 197, 66, .4); }
+.st.approved { background: rgba(46, 204, 113, .14); color: #7ee2a8; border: 1px solid rgba(46, 204, 113, .4); }
+.st.rejected { background: rgba(231, 76, 60, .14); color: #ff8080; border: 1px solid rgba(231, 76, 60, .4); }
+
+.admin-game .ag-acts { display: flex; gap: 7px; flex-wrap: wrap; }
+.admin-game .ag-acts button {
+    border: 0;
+    border-radius: 8px;
+    padding: 8px 11px;
+    font-size: 12.5px;
+    font-weight: 700;
+    cursor: pointer;
+}
+.b-ok { background: #27ae60; color: #fff; }
+.b-ok:hover { background: #2ecc71; }
+.b-no { background: #c0392b; color: #fff; }
+.b-no:hover { background: #e74c3c; }
+.b-view { background: #292b40; color: #d8d7e6; }
+.b-view:hover { background: #34354c; }
+.b-del { background: #3a2a2f; color: #ff9a9a; }
+.b-del:hover { background: #4a343b; }
 </style>
 </head>
 
@@ -513,6 +729,7 @@ footer {
     <div class="header-right">
         <div class="online" id="onlineBox"><span class="dot"></span><b id="onlineCount">1</b> kişi aktif</div>
         <div class="header-text">Ücretsiz tarayıcı oyunları</div>
+        <button class="add-game-link" onclick="openSubmit()">＋ Oyun Ekle</button>
         <button class="admin-link" onclick="openAdminLogin()">Admin Giriş</button>
     </div>
 </header>
@@ -639,16 +856,16 @@ footer {
                     <b>Geometry Dash küçültüldü</b>
                     <span>Daha kompakt hale getirildi.</span>
                 </li>
+                <li>
+                    <b>Oyun ekleme başvurusu açıldı</b>
+                    <span>Üstteki "Oyun Ekle" düğmesinden kendi oyununu gönderebilirsin.</span>
+                </li>
             </ul>
         </div>
 
         <div class="news-section future">
             <h3>İleride yapacaklarımız</h3>
             <ul class="news-list">
-                <li>
-                    <b>İsteyen kendi oyununu ekleyebilecek</b>
-                    <span>Oyununu yükle, kendi kartınla siteye ekle.</span>
-                </li>
                 <li>
                     <b>Admin panelinden oyun ekleme</b>
                     <span>Panelden oyun ekleme, düzenleme ve silme.</span>
@@ -666,6 +883,66 @@ footer {
 
         <button class="news-ok" onclick="closeNews()">Anladım</button>
         <div class="news-hint">Kapatmak için Esc</div>
+    </div>
+</div>
+
+<div class="submit-modal" id="submitModal">
+    <div class="submit-card" role="dialog" aria-modal="true" aria-labelledby="submitTitle">
+        <h2 id="submitTitle">Oyununu Ekle</h2>
+        <p class="submit-sub">HTML5 oyununu gönder, doğrulandıktan sonra sitede yayınlansın.</p>
+
+        <div class="submit-note">
+            ⚠️ Başvurun <b>yetkililer tarafından doğrulandığında</b> siteye eklenir.
+            Onaylanan oyunlar "Topluluk" etiketiyle listelenir. Çalışmayan veya uygunsuz
+            oyunlar eklenmez.
+        </div>
+
+        <form id="submitForm" onsubmit="sendGame(event)">
+            <div class="submit-row">
+                <label for="sgName">Oyun adı *</label>
+                <input type="text" id="sgName" maxlength="40" placeholder="Örn. Uzay Kaçışı" required>
+            </div>
+
+            <div class="submit-row">
+                <label for="sgAuthor">Yapımcı / takma ad</label>
+                <input type="text" id="sgAuthor" maxlength="24" placeholder="İsteğe bağlı">
+            </div>
+
+            <div class="submit-row">
+                <label for="sgCat">Kategori</label>
+                <select id="sgCat">
+                    <option value="rhythm">Ritim</option>
+                    <option value="shooter" selected>Nişancı</option>
+                    <option value="arena">Arena</option>
+                    <option value="sports">Spor</option>
+                    <option value="other">Diğer</option>
+                </select>
+            </div>
+
+            <div class="submit-row">
+                <label for="sgDesc">Kısa açıklama *</label>
+                <textarea id="sgDesc" maxlength="160" placeholder="Oyunu bir iki cümleyle anlat" required></textarea>
+            </div>
+
+            <div class="submit-row">
+                <label for="sgFile">Oyun dosyası (.html) *</label>
+                <input type="file" id="sgFile" accept=".html,.htm,text/html" required onchange="checkGameFile()">
+                <div class="file-hint" id="sgFileHint">Tek dosya olmalı, en fazla 3 MB. Resim/ses gerekiyorsa dosyanın içine gömülü olmalı.</div>
+            </div>
+
+            <div class="submit-row">
+                <label for="sgThumb">Kapak görseli (isteğe bağlı)</label>
+                <input type="file" id="sgThumb" accept="image/*" onchange="checkThumbFile()">
+                <div class="file-hint" id="sgThumbHint">PNG/JPG, en fazla 400 KB. Boş bırakırsan otomatik kapak kullanılır.</div>
+            </div>
+
+            <div class="submit-status" id="submitStatus"></div>
+
+            <div class="submit-actions">
+                <button type="button" class="submit-cancel" onclick="closeSubmit()">İptal</button>
+                <button type="submit" class="submit-send" id="submitSend">Gönder</button>
+            </div>
+        </form>
     </div>
 </div>
 
@@ -715,7 +992,11 @@ footer {
         <button onclick="closeAdminPanel()">✕ Kapat</button>
     </div>
     <div class="admin-body" id="adminBody">
-        <!-- Admin içeriği buraya eklenecek -->
+        <div class="admin-section-head">
+            <h3>Oyun Başvuruları</h3>
+            <button class="admin-refresh" onclick="loadAdminGames()">↻ Yenile</button>
+        </div>
+        <div id="adminGames"><p class="admin-empty">Yükleniyor...</p></div>
     </div>
 </div>
 
@@ -760,14 +1041,21 @@ function filterGames() {
 }
 
 function openGame(url, title) {
+    const frame = document.getElementById("gameFrame");
+    frame.removeAttribute("sandbox");
+    frame.removeAttribute("srcdoc");
+    document.getElementById("gameExternal").style.display = "";
     document.getElementById("gameTitle").textContent = title;
     document.getElementById("gameExternal").href = url;
-    document.getElementById("gameFrame").src = url;
+    frame.src = url;
     document.getElementById("gameModal").classList.add("open");
 }
 
 function closeGame() {
-    document.getElementById("gameFrame").src = "about:blank";
+    const frame = document.getElementById("gameFrame");
+    frame.removeAttribute("srcdoc");
+    frame.removeAttribute("sandbox");
+    frame.src = "about:blank";
     document.getElementById("gameModal").classList.remove("open");
 }
 
@@ -820,6 +1108,7 @@ function submitAdminLogin(event) {
     if (value === ADMIN_PASSWORD) {
         closeAdminLogin();
         document.getElementById("adminPanel").classList.add("open");
+        loadAdminGames();
     } else {
         document.getElementById("adminError").textContent = "Şifre yanlış. Tekrar dene.";
         document.getElementById("adminPass").select();
@@ -852,12 +1141,14 @@ document.addEventListener("keydown", e => {
 
     if (document.getElementById("newsModal").classList.contains("open")) {
         closeNews();
+    } else if (document.getElementById("submitModal").classList.contains("open")) {
+        closeSubmit();
+    } else if (document.getElementById("gameModal").classList.contains("open")) {
+        closeGame();
     } else if (document.getElementById("adminPanel").classList.contains("open")) {
         closeAdminPanel();
     } else if (document.getElementById("adminLogin").classList.contains("open")) {
         closeAdminLogin();
-    } else {
-        closeGame();
     }
 });
 
@@ -904,6 +1195,461 @@ const PRESENCE_URL = "https://oyunhane-9a3bd-default-rtdb.europe-west1.firebased
         fetch(base + "/" + id + ".json", { method: "DELETE", keepalive: true });
     });
 })();
+
+/* ---- Topluluk oyunları ----
+   Başvurular Firebase Realtime Database'te "submissions" altında tutulur.
+   Akış: kullanıcı gönderir (status: pending) -> admin panelden onaylar
+   (status: approved) -> portalda "TOPLULUK" kartı olarak görünür. */
+const GAMES_URL = PRESENCE_URL.replace(/\/$/, "") + "/submissions";
+const GAME_ID_RE = /^g[a-z0-9]{5,40}$/;
+const MAX_GAME_BYTES = 3 * 1024 * 1024;
+const MAX_THUMB_BYTES = 400 * 1024;
+const FILE_HINT = "Tek dosya olmalı, en fazla 3 MB. Resim/ses gerekiyorsa dosyanın içine gömülü olmalı.";
+const THUMB_HINT = "PNG/JPG, en fazla 400 KB. Boş bırakırsan otomatik kapak kullanılır.";
+
+let sgThumb = "";
+let communityGames = {};
+
+function mbText(bytes) {
+    const n = (bytes || 0) / (1024 * 1024);
+    return (n < 1 ? n.toFixed(2) : n.toFixed(1)) + " MB";
+}
+
+/* --- gönderme formu --- */
+function openSubmit() {
+    const status = document.getElementById("submitStatus");
+    status.textContent = "";
+    status.className = "submit-status";
+    document.getElementById("submitSend").disabled = false;
+    document.getElementById("submitModal").classList.add("open");
+}
+
+function closeSubmit() {
+    document.getElementById("submitModal").classList.remove("open");
+}
+
+document.getElementById("submitModal").addEventListener("click", e => {
+    if (e.target.id === "submitModal") closeSubmit();
+});
+
+function checkGameFile() {
+    const input = document.getElementById("sgFile");
+    const hint = document.getElementById("sgFileHint");
+    const file = input.files && input.files[0];
+
+    hint.className = "file-hint";
+
+    if (!file) {
+        hint.textContent = FILE_HINT;
+        return false;
+    }
+    if (!/\.html?$/i.test(file.name)) {
+        hint.className = "file-hint bad";
+        hint.textContent = "Sadece .html dosyası kabul edilir.";
+        return false;
+    }
+    if (file.size > MAX_GAME_BYTES) {
+        hint.className = "file-hint bad";
+        hint.textContent = "Dosya çok büyük (" + mbText(file.size) + "). En fazla 3 MB olabilir.";
+        return false;
+    }
+
+    hint.textContent = file.name + " • " + mbText(file.size);
+    return true;
+}
+
+function checkThumbFile() {
+    const input = document.getElementById("sgThumb");
+    const hint = document.getElementById("sgThumbHint");
+    const file = input.files && input.files[0];
+
+    sgThumb = "";
+    hint.className = "file-hint";
+    hint.textContent = THUMB_HINT;
+    if (!file) return;
+
+    if (!/^image\//.test(file.type)) {
+        hint.className = "file-hint bad";
+        hint.textContent = "Sadece resim dosyası seç.";
+        input.value = "";
+        return;
+    }
+    if (file.size > MAX_THUMB_BYTES) {
+        hint.className = "file-hint bad";
+        hint.textContent = "Görsel çok büyük (" + mbText(file.size) + "). En fazla 400 KB.";
+        input.value = "";
+        return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = () => {
+        sgThumb = String(reader.result || "");
+        hint.textContent = file.name + " • " + mbText(file.size) + " • hazır";
+    };
+    reader.readAsDataURL(file);
+}
+
+async function sendGame(event) {
+    event.preventDefault();
+
+    const status = document.getElementById("submitStatus");
+    const button = document.getElementById("submitSend");
+
+    const name = document.getElementById("sgName").value.trim();
+    const author = document.getElementById("sgAuthor").value.trim();
+    const desc = document.getElementById("sgDesc").value.trim();
+    const category = document.getElementById("sgCat").value;
+    const file = document.getElementById("sgFile").files[0];
+
+    status.className = "submit-status";
+
+    if (!name || name.length < 2) {
+        status.className = "submit-status err";
+        status.textContent = "Oyun adı en az 2 karakter olmalı.";
+        return;
+    }
+    if (!desc || desc.length < 10) {
+        status.className = "submit-status err";
+        status.textContent = "Açıklama en az 10 karakter olmalı.";
+        return;
+    }
+    if (!file) {
+        status.className = "submit-status err";
+        status.textContent = "Oyun dosyasını seç.";
+        return;
+    }
+    if (!checkGameFile()) {
+        status.className = "submit-status err";
+        status.textContent = "Dosya uygun değil, yukarıdaki uyarıya bak.";
+        return;
+    }
+
+    button.disabled = true;
+    status.textContent = "Gönderiliyor...";
+
+    try {
+        const html = await file.text();
+        if (html.length > MAX_GAME_BYTES) throw new Error("dosya çok büyük");
+        if (!/<[a-z!]/i.test(html)) throw new Error("html değil");
+
+        const id = "g" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+
+        const payload = {
+            meta: {
+                name: name.slice(0, 40),
+                author: (author || "Anonim").slice(0, 24),
+                desc: desc.slice(0, 160),
+                category: category,
+                size: html.length,
+                thumb: sgThumb || "",
+                createdAt: Date.now(),
+                status: "pending"
+            },
+            html: html
+        };
+
+        const res = await fetch(GAMES_URL + "/" + id + ".json", {
+            method: "PUT",
+            body: JSON.stringify(payload)
+        });
+        if (!res.ok) throw new Error("HTTP " + res.status);
+
+        status.className = "submit-status ok";
+        status.innerHTML = "✅ Başvurun alındı. <b>Yetkililer doğruladıktan sonra</b> oyun sitede yayınlanacak.";
+        document.getElementById("submitForm").reset();
+        document.getElementById("sgFileHint").textContent = FILE_HINT;
+        document.getElementById("sgThumbHint").textContent = THUMB_HINT;
+        sgThumb = "";
+
+        setTimeout(closeSubmit, 2800);
+    } catch (err) {
+        status.className = "submit-status err";
+        status.textContent = "Gönderilemedi (" + err.message + "). İnternetini kontrol edip tekrar dene.";
+    } finally {
+        button.disabled = false;
+    }
+}
+
+/* --- portal: onaylı oyunlar --- */
+async function listSubmissionIds() {
+    const res = await fetch(GAMES_URL + ".json?shallow=true");
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    const data = (await res.json()) || {};
+    return Object.keys(data).filter(id => GAME_ID_RE.test(id));
+}
+
+async function fetchMeta(id) {
+    try {
+        const res = await fetch(GAMES_URL + "/" + id + "/meta.json");
+        if (!res.ok) return null;
+        return await res.json();
+    } catch (e) {
+        return null;
+    }
+}
+
+function buildCommunityCard(id, meta) {
+    const card = document.createElement("div");
+    card.className = "card";
+    card.dataset.community = "1";
+    card.dataset.category = meta.category || "other";
+    card.dataset.name = [meta.name, meta.author, meta.desc, "topluluk"].join(" ").toLowerCase();
+
+    const thumb = document.createElement("div");
+    thumb.className = "game-thumb";
+
+    if (meta.thumb && /^data:image\//.test(meta.thumb)) {
+        const img = document.createElement("img");
+        img.src = meta.thumb;
+        img.alt = meta.name || "Oyun";
+        img.loading = "lazy";
+        thumb.appendChild(img);
+    } else {
+        const fallback = document.createElement("div");
+        fallback.className = "thumb-fallback";
+        fallback.textContent = (meta.name || "?").charAt(0);
+        thumb.appendChild(fallback);
+    }
+
+    const badge = document.createElement("span");
+    badge.className = "community-badge";
+    badge.textContent = "TOPLULUK";
+    thumb.appendChild(badge);
+
+    const title = document.createElement("h2");
+    title.textContent = meta.name || "Oyun";
+
+    const desc = document.createElement("p");
+    desc.textContent = meta.desc || "";
+
+    const tag = document.createElement("span");
+    tag.className = "tag";
+    tag.textContent = "Topluluk • " + (meta.author || "Anonim");
+
+    const button = document.createElement("button");
+    button.className = "play-button";
+    button.textContent = "OYNA";
+    button.addEventListener("click", () => openSubmitted(id, meta.name || "Oyun"));
+
+    card.append(thumb, title, desc, tag, button);
+    return card;
+}
+
+async function loadSubmittedGames() {
+    const wrap = document.querySelector(".games");
+    if (!wrap) return;
+
+    try {
+        const ids = await listSubmissionIds();
+        if (!ids.length) return;
+
+        const metas = await Promise.all(ids.map(async id => ({ id, meta: await fetchMeta(id) })));
+        let added = 0;
+
+        for (const item of metas) {
+            if (!item.meta || item.meta.status !== "approved") continue;
+            communityGames[item.id] = item.meta;
+            wrap.appendChild(buildCommunityCard(item.id, item.meta));
+            added++;
+        }
+
+        if (added) filterGames();
+    } catch (e) {
+        /* çevrimdışı ya da kural kapalı: topluluk oyunları yüklenmez */
+    }
+}
+
+async function refreshCommunityGames() {
+    document.querySelectorAll('.card[data-community="1"]').forEach(c => c.remove());
+    communityGames = {};
+    await loadSubmittedGames();
+    filterGames();
+}
+
+function withStorageShim(html) {
+    const shim = "<script>(function(){try{window.localStorage.getItem('x');return;}catch(e){}" +
+        "var m={};var f={getItem:function(k){return Object.prototype.hasOwnProperty.call(m,k)?m[k]:null;}," +
+        "setItem:function(k,v){m[k]=String(v);},removeItem:function(k){delete m[k];},clear:function(){m={};}," +
+        "key:function(i){var ks=Object.keys(m);return ks[i]||null;},get length(){return Object.keys(m).length;}};" +
+        "try{Object.defineProperty(window,'localStorage',{value:f,configurable:true});}catch(e2){}" +
+        "try{Object.defineProperty(window,'sessionStorage',{value:f,configurable:true});}catch(e3){}})();<\/script>";
+
+    if (/<head[^>]*>/i.test(html)) return html.replace(/<head[^>]*>/i, m => m + shim);
+    if (/<html[^>]*>/i.test(html)) return html.replace(/<html[^>]*>/i, m => m + shim);
+    return shim + html;
+}
+
+async function openSubmitted(id, title) {
+    const frame = document.getElementById("gameFrame");
+    const external = document.getElementById("gameExternal");
+
+    document.getElementById("gameTitle").textContent = title;
+    external.style.display = "none";
+    external.href = "#";
+    document.getElementById("gameModal").classList.add("open");
+
+    frame.removeAttribute("sandbox");
+    frame.removeAttribute("src");
+    frame.srcdoc = '<!DOCTYPE html><body style="margin:0;background:#10111b;color:#fff;font-family:Arial,sans-serif;display:flex;align-items:center;justify-content:center;height:100vh;font-size:18px">Oyun yükleniyor...</body>';
+
+    try {
+        const res = await fetch(GAMES_URL + "/" + id + "/html.json");
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        const html = await res.json();
+        if (typeof html !== "string" || html.length < 20) throw new Error("boş");
+
+        // Kullanıcı oyunu ayrı (opaque) origin'de, kısıtlı izinlerle çalışır.
+        frame.setAttribute("sandbox", "allow-scripts allow-pointer-lock allow-forms allow-modals allow-popups");
+        frame.srcdoc = withStorageShim(html);
+    } catch (e) {
+        frame.removeAttribute("sandbox");
+        frame.srcdoc = '<!DOCTYPE html><body style="margin:0;background:#10111b;color:#fff;font-family:Arial,sans-serif;display:flex;align-items:center;justify-content:center;height:100vh;font-size:17px;text-align:center;padding:30px">Oyun yüklenemedi. Sayfayı yenileyip tekrar dene.</body>';
+    }
+}
+
+/* --- admin: başvuru listesi --- */
+async function loadAdminGames() {
+    const box = document.getElementById("adminGames");
+    if (!box) return;
+
+    box.innerHTML = '<p class="admin-empty">Yükleniyor...</p>';
+
+    try {
+        const ids = await listSubmissionIds();
+        if (!ids.length) {
+            box.innerHTML = '<p class="admin-empty">Henüz başvuru yok.</p>';
+            return;
+        }
+
+        const rows = (await Promise.all(ids.map(async id => ({ id, meta: await fetchMeta(id) }))))
+            .filter(r => r.meta);
+
+        if (!rows.length) {
+            box.innerHTML = '<p class="admin-empty">Henüz başvuru yok.</p>';
+            return;
+        }
+
+        const order = { pending: 0, approved: 1, rejected: 2 };
+        rows.sort((a, b) => {
+            const d = (order[a.meta.status] ?? 3) - (order[b.meta.status] ?? 3);
+            return d !== 0 ? d : (b.meta.createdAt || 0) - (a.meta.createdAt || 0);
+        });
+
+        const pending = rows.filter(r => r.meta.status === "pending").length;
+        const summary = document.createElement("p");
+        summary.className = "admin-empty";
+        summary.style.marginBottom = "14px";
+        summary.textContent = rows.length + " başvuru • " + pending + " onay bekliyor";
+
+        box.innerHTML = "";
+        box.appendChild(summary);
+        rows.forEach(r => box.appendChild(adminGameRow(r.id, r.meta)));
+    } catch (e) {
+        box.innerHTML = '<p class="admin-empty">Başvurular yüklenemedi: ' + e.message + "</p>";
+    }
+}
+
+function adminGameRow(id, meta) {
+    const row = document.createElement("div");
+    row.className = "admin-game";
+
+    const thumb = document.createElement("div");
+    thumb.className = "ag-thumb";
+    if (meta.thumb && /^data:image\//.test(meta.thumb)) {
+        const img = document.createElement("img");
+        img.src = meta.thumb;
+        img.alt = "";
+        thumb.appendChild(img);
+    } else {
+        thumb.textContent = (meta.name || "?").charAt(0);
+    }
+
+    const info = document.createElement("div");
+    info.className = "ag-info";
+    const title = document.createElement("b");
+    title.textContent = meta.name || "Oyun";
+    const line1 = document.createElement("span");
+    line1.textContent = (meta.author || "Anonim") + " • " + mbText(meta.size) + " • " + (meta.category || "other");
+    const line2 = document.createElement("span");
+    line2.textContent = meta.desc || "";
+    info.append(title, line1, line2);
+
+    const status = document.createElement("span");
+    status.className = "st " + (meta.status || "pending");
+    status.textContent = meta.status === "approved" ? "ONAYLI"
+        : meta.status === "rejected" ? "REDDEDİLDİ" : "BEKLİYOR";
+
+    const acts = document.createElement("div");
+    acts.className = "ag-acts";
+
+    const view = document.createElement("button");
+    view.className = "b-view";
+    view.textContent = "Önizle";
+    view.onclick = () => openSubmitted(id, meta.name || "Önizleme");
+    acts.appendChild(view);
+
+    if (meta.status !== "approved") {
+        const ok = document.createElement("button");
+        ok.className = "b-ok";
+        ok.textContent = "Onayla";
+        ok.onclick = () => setGameStatus(id, "approved");
+        acts.appendChild(ok);
+    }
+
+    if (meta.status !== "rejected") {
+        const no = document.createElement("button");
+        no.className = "b-no";
+        no.textContent = meta.status === "approved" ? "Yayından Kaldır" : "Reddet";
+        no.onclick = () => setGameStatus(id, "rejected");
+        acts.appendChild(no);
+    }
+
+    const del = document.createElement("button");
+    del.className = "b-del";
+    del.textContent = "Sil";
+    del.onclick = () => removeGame(id, meta.name || "Oyun");
+    acts.appendChild(del);
+
+    row.append(thumb, info, status, acts);
+    return row;
+}
+
+async function setGameStatus(id, status) {
+    try {
+        const res = await fetch(GAMES_URL + "/" + id + "/meta/status.json", {
+            method: "PUT",
+            body: JSON.stringify(status)
+        });
+        if (!res.ok) throw new Error("HTTP " + res.status);
+
+        if (status === "approved") {
+            await fetch(GAMES_URL + "/" + id + "/meta/approvedAt.json", {
+                method: "PUT",
+                body: JSON.stringify(Date.now())
+            });
+        }
+
+        await loadAdminGames();
+        await refreshCommunityGames();
+    } catch (e) {
+        alert("İşlem yapılamadı: " + e.message);
+    }
+}
+
+async function removeGame(id, name) {
+    if (!confirm('"' + name + '" başvurusu tamamen silinsin mi?')) return;
+
+    try {
+        const res = await fetch(GAMES_URL + "/" + id + ".json", { method: "DELETE" });
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        await loadAdminGames();
+        await refreshCommunityGames();
+    } catch (e) {
+        alert("Silinemedi: " + e.message);
+    }
+}
+
+loadSubmittedGames();
 </script>
 
 </body>
