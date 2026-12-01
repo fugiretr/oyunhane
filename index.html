@@ -236,11 +236,10 @@ main {
 
 .author {
     color: #f5c542;
-    font-size: 13px;
-    font-weight: bold;
-    margin-top: 8px;
-    margin-bottom: 6px;
+    background: #3a3220;
 }
+
+.tag + .tag { margin-left: 6px; }
 
 .no-results {
     display: none;
@@ -1568,23 +1567,23 @@ function buildCommunityCard(id, meta) {
     const title = document.createElement("h2");
     title.textContent = meta.name || "Oyun";
 
+    const desc = document.createElement("p");
+    desc.textContent = meta.desc || "";
+
     const tag = document.createElement("span");
     tag.className = "tag";
     tag.textContent = categoryLabel(meta.category);
 
-    const author = document.createElement("div");
-    author.className = "author";
+    const author = document.createElement("span");
+    author.className = "tag author";
     author.textContent = "Yapımcı: " + (meta.author || "Anonim");
-
-    const desc = document.createElement("p");
-    desc.textContent = meta.desc || "";
 
     const button = document.createElement("button");
     button.className = "play-button";
     button.textContent = "OYNA";
     button.addEventListener("click", () => openSubmitted(id, meta.name || "Oyun"));
 
-    card.append(thumb, title, tag, author, desc, button);
+    card.append(thumb, title, desc, author, tag, button);
     return card;
 }
 
