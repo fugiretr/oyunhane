@@ -347,6 +347,7 @@ footer {
     outline: none;
 }
 .admin-field input:focus { border-color: #f5c542; }
+.admin-field + .admin-field { margin-top: 10px; }
 
 .eye-btn {
     position: absolute;
@@ -958,11 +959,15 @@ footer {
 <div class="admin-modal" id="adminLogin">
     <div class="admin-card">
         <h2>Admin Giriş</h2>
-        <p>Devam etmek için yönetici şifresini gir.</p>
+        <p>Yönetici e-postan ve şifrenle giriş yap.</p>
 
         <form onsubmit="submitAdminLogin(event)">
             <div class="admin-field">
-                <input type="password" id="adminPass" placeholder="Şifre" autocomplete="off" spellcheck="false" onkeydown="adminKeydown(event)">
+                <input type="email" id="adminEmail" placeholder="E-posta" autocomplete="username" spellcheck="false" onkeydown="adminKeydown(event)">
+            </div>
+
+            <div class="admin-field">
+                <input type="password" id="adminPass" placeholder="Şifre" autocomplete="current-password" spellcheck="false" onkeydown="adminKeydown(event)">
                 <button type="button" class="eye-btn" id="adminEye" aria-label="Şifreyi göster" onclick="toggleAdminPass(event)">
                     <svg class="eye-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                         <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/>
@@ -980,7 +985,7 @@ footer {
 
             <div class="admin-actions">
                 <button type="button" class="admin-cancel" onclick="closeAdminLogin()">İptal</button>
-                <button type="submit" class="admin-ok">Giriş</button>
+                <button type="submit" class="admin-ok" id="adminLoginBtn">Giriş</button>
             </div>
         </form>
     </div>
@@ -989,6 +994,7 @@ footer {
 <div class="admin-panel" id="adminPanel">
     <div class="admin-bar">
         <span class="admin-title">Admin Panel</span>
+        <button onclick="adminLogout()">Çıkış</button>
         <button onclick="closeAdminPanel()">✕ Kapat</button>
     </div>
     <div class="admin-body" id="adminBody">
@@ -1059,21 +1065,96 @@ function closeGame() {
     document.getElementById("gameModal").classList.remove("open");
 }
 
-/* ---- Admin girişi ---- */
-const ADMIN_PASSWORD = "FUGIRE+MAH_LEADER123";
+/* ---- Admin girişi (Firebase Authentication) ----
+   Şifre kodda durmaz; girişi Firebase doğrular. Admin yetkisi,
+   veritabanı kurallarındaki admin e-postasıyla sınırlıdır. */
+const FIREBASE_API_KEY = "AIzaSyDHDVveTzDvp18pVtah56H5_5qJKYMEm_I";
+const AUTH_URL = "https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=" + FIREBASE_API_KEY;
+const REFRESH_URL = "https://securetoken.googleapis.com/v1/token?key=" + FIREBASE_API_KEY;
+
+let adminToken = "";
+let adminRefreshToken = "";
+let adminTokenExpires = 0;
+
+function saveAdminSession() {
+    try {
+        sessionStorage.setItem("adminToken", adminToken);
+        sessionStorage.setItem("adminRefresh", adminRefreshToken);
+        sessionStorage.setItem("adminExpires", String(adminTokenExpires));
+    } catch (e) {}
+}
+
+function clearAdminSession() {
+    adminToken = "";
+    adminRefreshToken = "";
+    adminTokenExpires = 0;
+    try {
+        sessionStorage.removeItem("adminToken");
+        sessionStorage.removeItem("adminRefresh");
+        sessionStorage.removeItem("adminExpires");
+    } catch (e) {}
+}
+
+try {
+    adminToken = sessionStorage.getItem("adminToken") || "";
+    adminRefreshToken = sessionStorage.getItem("adminRefresh") || "";
+    adminTokenExpires = Number(sessionStorage.getItem("adminExpires") || 0);
+} catch (e) {}
+
+function withAuth(url) {
+    return url + (url.indexOf("?") === -1 ? "?" : "&") + "auth=" + encodeURIComponent(adminToken);
+}
+
+async function ensureAdminToken() {
+    if (adminToken && Date.now() < adminTokenExpires - 60000) return adminToken;
+    if (!adminRefreshToken) throw new Error("Oturum bitti");
+
+    const res = await fetch(REFRESH_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: "grant_type=refresh_token&refresh_token=" + encodeURIComponent(adminRefreshToken)
+    });
+    const data = await res.json().catch(() => ({}));
+
+    if (!res.ok || !data.id_token) throw new Error("Oturum bitti");
+
+    adminToken = data.id_token;
+    adminRefreshToken = data.refresh_token || adminRefreshToken;
+    adminTokenExpires = Date.now() + Number(data.expires_in || 3600) * 1000;
+    saveAdminSession();
+    return adminToken;
+}
+
+function authErrorText(code) {
+    if (code === "EMAIL_NOT_FOUND" || code === "INVALID_PASSWORD" || code === "INVALID_LOGIN_CREDENTIALS") {
+        return "E-posta veya şifre yanlış.";
+    }
+    if (code === "TOO_MANY_ATTEMPTS_TRY_LATER") {
+        return "Çok fazla deneme yapıldı. Biraz bekleyip tekrar dene.";
+    }
+    if (code === "OPERATION_NOT_ALLOWED") {
+        return "Firebase'de e-posta/şifre girişi kapalı.";
+    }
+    if (code === "API_KEY_INVALID" || code === "INVALID_API_KEY") {
+        return "Firebase API anahtarı geçersiz.";
+    }
+    return "Giriş yapılamadı. Tekrar dene.";
+}
 
 function openAdminLogin() {
     const modal = document.getElementById("adminLogin");
-    const input = document.getElementById("adminPass");
+    const email = document.getElementById("adminEmail");
+    const pass = document.getElementById("adminPass");
 
-    input.value = "";
-    input.type = "password";
+    try { email.value = sessionStorage.getItem("adminEmail") || ""; } catch (e) {}
+    pass.value = "";
+    pass.type = "password";
     document.getElementById("adminEye").classList.remove("showing");
     document.getElementById("adminEye").setAttribute("aria-label", "Şifreyi göster");
     document.getElementById("adminError").textContent = "";
 
     modal.classList.add("open");
-    setTimeout(() => input.focus(), 50);
+    setTimeout(() => (email.value ? pass.focus() : email.focus()), 50);
 }
 
 function closeAdminLogin() {
@@ -1100,19 +1181,68 @@ function adminKeydown(event) {
     }
 }
 
-function submitAdminLogin(event) {
+async function submitAdminLogin(event) {
     if (event) event.preventDefault();
 
-    const value = document.getElementById("adminPass").value;
+    const email = document.getElementById("adminEmail").value.trim();
+    const password = document.getElementById("adminPass").value;
+    const error = document.getElementById("adminError");
+    const button = document.getElementById("adminLoginBtn");
 
-    if (value === ADMIN_PASSWORD) {
+    if (!email || !password) {
+        error.textContent = "E-posta ve şifre gerekli.";
+        return;
+    }
+
+    error.textContent = "";
+    button.disabled = true;
+
+    try {
+        const res = await fetch(AUTH_URL, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ email: email, password: password, returnSecureToken: true })
+        });
+        const data = await res.json().catch(() => ({}));
+
+        if (!res.ok) {
+            error.textContent = authErrorText((data.error && data.error.message) || "");
+            document.getElementById("adminPass").select();
+            return;
+        }
+
+        adminToken = data.idToken || "";
+        adminRefreshToken = data.refreshToken || "";
+        adminTokenExpires = Date.now() + Number(data.expiresIn || 3600) * 1000;
+        saveAdminSession();
+        try { sessionStorage.setItem("adminEmail", email); } catch (e) {}
+
+        // Yetki kontrolü: /admin düğümünü yalnızca admin okuyabilir.
+        let isAdmin = false;
+        try {
+            const check = await fetch(withAuth(PRESENCE_URL.replace(/\/$/, "") + "/admin.json"));
+            isAdmin = check.ok;
+        } catch (e) {}
+
+        if (!isAdmin) {
+            clearAdminSession();
+            error.textContent = "Bu hesabın admin yetkisi yok.";
+            return;
+        }
+
         closeAdminLogin();
         document.getElementById("adminPanel").classList.add("open");
         loadAdminGames();
-    } else {
-        document.getElementById("adminError").textContent = "Şifre yanlış. Tekrar dene.";
-        document.getElementById("adminPass").select();
+    } catch (e) {
+        error.textContent = "Bağlantı kurulamadı. İnterneti kontrol edip tekrar dene.";
+    } finally {
+        button.disabled = false;
     }
+}
+
+function adminLogout() {
+    clearAdminSession();
+    closeAdminPanel();
 }
 
 function closeAdminPanel() {
@@ -1616,14 +1746,17 @@ function adminGameRow(id, meta) {
 
 async function setGameStatus(id, status) {
     try {
-        const res = await fetch(GAMES_URL + "/" + id + "/meta/status.json", {
+        await ensureAdminToken();
+
+        const res = await fetch(withAuth(GAMES_URL + "/" + id + "/meta/status.json"), {
             method: "PUT",
             body: JSON.stringify(status)
         });
+        if (res.status === 401 || res.status === 403) return adminExpired();
         if (!res.ok) throw new Error("HTTP " + res.status);
 
         if (status === "approved") {
-            await fetch(GAMES_URL + "/" + id + "/meta/approvedAt.json", {
+            await fetch(withAuth(GAMES_URL + "/" + id + "/meta/approvedAt.json"), {
                 method: "PUT",
                 body: JSON.stringify(Date.now())
             });
@@ -1632,6 +1765,7 @@ async function setGameStatus(id, status) {
         await loadAdminGames();
         await refreshCommunityGames();
     } catch (e) {
+        if (e.message === "Oturum bitti") return adminExpired();
         alert("İşlem yapılamadı: " + e.message);
     }
 }
@@ -1640,13 +1774,24 @@ async function removeGame(id, name) {
     if (!confirm('"' + name + '" başvurusu tamamen silinsin mi?')) return;
 
     try {
-        const res = await fetch(GAMES_URL + "/" + id + ".json", { method: "DELETE" });
+        await ensureAdminToken();
+
+        const res = await fetch(withAuth(GAMES_URL + "/" + id + ".json"), { method: "DELETE" });
+        if (res.status === 401 || res.status === 403) return adminExpired();
         if (!res.ok) throw new Error("HTTP " + res.status);
+
         await loadAdminGames();
         await refreshCommunityGames();
     } catch (e) {
+        if (e.message === "Oturum bitti") return adminExpired();
         alert("Silinemedi: " + e.message);
     }
+}
+
+function adminExpired() {
+    clearAdminSession();
+    closeAdminPanel();
+    alert("Admin oturumu sona erdi. Tekrar giriş yap.");
 }
 
 loadSubmittedGames();
