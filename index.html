@@ -905,7 +905,7 @@ body.gift-open { overflow: hidden; }
         <div class="online" id="onlineBox"><span class="dot"></span><b id="onlineCount">1</b> kişi aktif</div>
         <div class="header-text">Ücretsiz tarayıcı oyunları</div>
         <button class="add-game-link" onclick="openSubmit()">＋ Oyun Ekle</button>
-        <button class="event-top-btn" id="eventSoundBtn" type="button" onclick="toggleEventSound()" title="Arkaplan sesini aç/kapat" aria-label="Arkaplan sesini aç/kapat" data-event="birthday">🔇</button>
+        <button class="event-top-btn on" id="eventSoundBtn" type="button" onclick="toggleEventSound()" title="Arkaplan sesini kapat" aria-label="Arkaplan sesini aç/kapat" data-event="birthday">🔊</button>
         <button class="event-top-btn event-gift-btn" type="button" onclick="openGiftVideo()" title="Doğum günü sürprizi" aria-label="Doğum günü videosunu aç" data-event="birthday">🎁</button>
         <button class="admin-link" onclick="openAdminLogin()">Admin Giriş</button>
     </div>
@@ -1179,6 +1179,7 @@ function eventLeft() {
 function expireEvent() {
     eventExpired = true;
 
+    disarmBgSoundUnlock();
     document.body.classList.remove("gift-open");
 
     const bar = document.getElementById("eventBar");
@@ -1192,18 +1193,58 @@ function expireEvent() {
 }
 
 /* ---- Arkaplan videosu ve hediye videosu ---- */
-let eventBgSound = false;
+let eventBgSound = true;
 let giftVideoLoaded = false;
+let bgUnlockHandler = null;
 
 function eventBgVideo() {
     return document.getElementById("eventBgVideo");
 }
 
+function updateSoundButton() {
+    const btn = document.getElementById("eventSoundBtn");
+    if (!btn) return;
+    btn.textContent = eventBgSound ? "🔊" : "🔇";
+    btn.classList.toggle("on", eventBgSound);
+    btn.title = eventBgSound ? "Arkaplan sesini kapat" : "Arkaplan sesini aç";
+}
+
+function disarmBgSoundUnlock() {
+    if (!bgUnlockHandler) return;
+    document.removeEventListener("pointerdown", bgUnlockHandler, true);
+    document.removeEventListener("keydown", bgUnlockHandler, true);
+    document.removeEventListener("touchstart", bgUnlockHandler, true);
+    bgUnlockHandler = null;
+}
+
+/* Tarayıcı sesli otomatik oynatmayı engellerse, ilk tıklamada sesi açar. */
+function armBgSoundUnlock() {
+    if (bgUnlockHandler) return;
+
+    bgUnlockHandler = e => {
+        if (e.target && e.target.closest && e.target.closest("#eventSoundBtn")) return;
+        disarmBgSoundUnlock();
+
+        const video = eventBgVideo();
+        if (!video || !eventBgSound) return;
+
+        video.muted = false;
+        if (video.paused) {
+            const p = video.play();
+            if (p && p.catch) p.catch(() => {});
+        }
+    };
+
+    document.addEventListener("pointerdown", bgUnlockHandler, true);
+    document.addEventListener("keydown", bgUnlockHandler, true);
+    document.addEventListener("touchstart", bgUnlockHandler, true);
+}
+
 function setEventSound(on) {
     eventBgSound = !!on;
-    const video = eventBgVideo();
-    const btn = document.getElementById("eventSoundBtn");
+    disarmBgSoundUnlock();
 
+    const video = eventBgVideo();
     if (video) {
         video.muted = !eventBgSound;
         if (eventBgSound && video.paused) {
@@ -1212,11 +1253,7 @@ function setEventSound(on) {
         }
     }
 
-    if (btn) {
-        btn.textContent = eventBgSound ? "🔊" : "🔇";
-        btn.classList.toggle("on", eventBgSound);
-        btn.title = eventBgSound ? "Arkaplan sesini kapat" : "Arkaplan sesini aç";
-    }
+    updateSoundButton();
 }
 
 function toggleEventSound() {
@@ -1269,6 +1306,25 @@ if (giftModalEl) {
         if (e.target.id === "giftModal") closeGiftVideo();
     });
 }
+
+(function initEventSound() {
+    updateSoundButton();
+
+    const video = eventBgVideo();
+    if (!video) return;
+
+    video.muted = false;
+    const p = video.play();
+    if (p && p.catch) {
+        p.catch(() => {
+            video.muted = true;
+            const q = video.play();
+            if (q && q.catch) q.catch(() => {});
+        });
+    }
+
+    armBgSoundUnlock();
+})();
 
 (function initEventBar() {
     const bar = document.getElementById("eventBar");
