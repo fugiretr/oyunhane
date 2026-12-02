@@ -445,14 +445,15 @@ footer {
 
 .news-card {
     width: 100%;
-    max-width: 500px;
+    max-width: 380px;
     max-height: 88vh;
     overflow: auto;
     background: #171827;
     border: 1px solid #34354c;
     border-radius: 18px;
-    padding: 24px 24px 20px;
+    padding: 22px 22px 18px;
     box-shadow: 0 24px 70px rgba(0, 0, 0, .6);
+    text-align: center;
     animation: newsIn .22s ease-out;
 }
 @keyframes newsIn {
@@ -460,43 +461,23 @@ footer {
     to   { opacity: 1; transform: none; }
 }
 
-.news-badge {
-    display: inline-block;
-    background: rgba(121, 103, 245, .16);
-    border: 1px solid rgba(121, 103, 245, .5);
-    color: #b7aaff;
-    font-size: 11px;
-    font-weight: 800;
-    letter-spacing: 1.2px;
-    border-radius: 20px;
-    padding: 4px 11px;
-    margin-bottom: 12px;
+.news-photo {
+    display: block;
+    width: 100%;
+    max-width: 260px;
+    aspect-ratio: 1 / 1;
+    object-fit: cover;
+    margin: 2px auto 18px;
+    border-radius: 16px;
+    border: 2px solid rgba(245, 197, 66, .55);
+    box-shadow: 0 12px 34px rgba(0, 0, 0, .55);
 }
-.news-card h2 { font-size: 24px; margin-bottom: 3px; }
-.news-sub { color: #8f90a8; font-size: 13px; margin-bottom: 18px; }
 
-.news-section { margin-bottom: 16px; }
-.news-section h3 {
-    font-size: 12px;
-    text-transform: uppercase;
-    letter-spacing: .9px;
+.news-card h2 {
     color: #f5c542;
-    margin-bottom: 9px;
+    font-size: 24px;
+    margin-bottom: 18px;
 }
-.news-section.future h3 { color: #b7aaff; }
-
-.news-list { list-style: none; display: flex; flex-direction: column; gap: 9px; }
-.news-list li {
-    background: #10111b;
-    border: 1px solid #292b40;
-    border-radius: 11px;
-    padding: 11px 13px;
-    font-size: 14px;
-    line-height: 1.4;
-    color: #d8d7e6;
-}
-.news-list li b { color: #fff; font-weight: 700; }
-.news-list li span { display: block; color: #9a9ab0; font-size: 12.5px; margin-top: 2px; }
 
 .news-ok {
     width: 100%;
@@ -726,11 +707,58 @@ footer {
 .b-view:hover { background: #34354c; }
 .b-del { background: #3a2a2f; color: #ff9a9a; }
 .b-del:hover { background: #4a343b; }
+
+/* ---- Doğum günü etkinliği sayacı ---- */
+.event-bar {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 6px 16px;
+    padding: 9px 16px;
+    background: linear-gradient(90deg, #241b45, #3a2a63 50%, #241b45);
+    border-bottom: 1px solid #4b3b7a;
+    color: #ded9ff;
+    font-size: 13px;
+    text-align: center;
+}
+.event-label { font-weight: 800; letter-spacing: .02em; }
+.event-label span { color: #f5c542; }
+.event-timer {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    color: #b9b3d6;
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+}
+.event-timer b {
+    min-width: 27px;
+    padding: 2px 6px;
+    border-radius: 6px;
+    background: rgba(255, 255, 255, .08);
+    border: 1px solid rgba(255, 255, 255, .13);
+    color: #fff;
+    font-size: 14px;
+    text-align: center;
+}
+.event-note { color: #9f98c2; font-size: 11px; }
+
+@media (max-width: 600px) {
+    .event-bar { gap: 4px 10px; padding: 8px 10px; font-size: 12px; }
+    .event-note { width: 100%; font-size: 10px; }
+}
 </style>
 </head>
 
 
 <body>
+
+<div class="event-bar" id="eventBar">
+    <span class="event-label"><span>🎂</span> Cemal'in Doğum Günü Etkinliği</span>
+    <span class="event-timer" id="eventTimer">—</span>
+    <span class="event-note">8 Aralık Salı 23:59'a kadar</span>
+</div>
 
 <header>
     <div class="logo">OYUN<span>HANE</span></div>
@@ -805,6 +833,19 @@ footer {
         >OYNA</button>
     </div>
 
+    <!-- EVENT-CEMAL-BASLA -->
+    <div class="card" data-name="cemal gazabi kucuk cemaller boss cemal dalga troll dogum gunu pasta arena dogumgunu" data-category="arena" data-event="birthday">
+        <div class="game-thumb"><img src="images/cemal.jpg" alt="Cemal'in Gazabı" loading="lazy"></div>
+        <h2>Cemal'in Gazabı</h2>
+        <p>Küçük Cemaller dalga dalga geliyor. 5. dalgadan sonra alev gözlü Boss Cemal uyanır.</p>
+        <span class="tag">Arena • Troll</span>
+
+        <button class="play-button"
+            onclick="openGame('cemal.html','Cemal\'in Gazabı')"
+        >OYNA</button>
+    </div>
+    <!-- EVENT-CEMAL-BITIR -->
+
     <div class="card" data-name="nisanci arena online fps cs nisanci" data-category="shooter">
         <div class="game-thumb"><img src="images/nisanci.jpg" alt="Nişancı Arena" loading="lazy"></div>
         <h2>Nişancı Arena</h2>
@@ -848,51 +889,16 @@ footer {
     OYUNHANE © 2026 | İyi eğlenceler!
 </footer>
 
-<div class="news-modal" id="newsModal">
+<!-- EVENT-NEWS-BASLA -->
+<div class="news-modal" id="newsModal" data-event="birthday">
     <div class="news-card" role="dialog" aria-modal="true" aria-labelledby="newsTitle">
-        <div class="news-badge">YENİLİKLER</div>
-        <h2 id="newsTitle">Neler yeni?</h2>
-        <p class="news-sub">Siteye son eklenenler</p>
-
-        <div class="news-section">
-            <ul class="news-list">
-                <li>
-                    <b>Bilardo oyunu eklendi</b>
-                    <span>2 kişilik sırayla ya da bota karşı oynanır.</span>
-                </li>
-                <li>
-                    <b>Geometry Dash küçültüldü</b>
-                    <span>Daha kompakt hale getirildi.</span>
-                </li>
-                <li>
-                    <b>Oyun ekleme başvurusu açıldı</b>
-                    <span>Üstteki "Oyun Ekle" düğmesinden kendi oyununu gönderebilirsin.</span>
-                </li>
-            </ul>
-        </div>
-
-        <div class="news-section future">
-            <h3>İleride yapacaklarımız</h3>
-            <ul class="news-list">
-                <li>
-                    <b>Admin panelinden oyun ekleme</b>
-                    <span>Panelden oyun ekleme, düzenleme ve silme.</span>
-                </li>
-                <li>
-                    <b>Yeni oyunlar ve kategoriler</b>
-                    <span>Yeni oyunlar eklemeye devam.</span>
-                </li>
-                <li>
-                    <b>Skor tablosu ve oyuncu profilleri</b>
-                    <span>En yüksek skorlar ve oyuncu profilleri.</span>
-                </li>
-            </ul>
-        </div>
-
-        <button class="news-ok" onclick="closeNews()">Anladım</button>
+        <img class="news-photo" src="images/cemal.jpg" alt="Cemal">
+        <h2 id="newsTitle">İyi ki doğdun Cemal</h2>
+        <button class="news-ok" onclick="closeNews()">Kapat</button>
         <div class="news-hint">Kapatmak için Esc</div>
     </div>
 </div>
+<!-- EVENT-NEWS-BITIR -->
 
 <div class="submit-modal" id="submitModal">
     <div class="submit-card" role="dialog" aria-modal="true" aria-labelledby="submitTitle">
@@ -1015,6 +1021,61 @@ footer {
 
 <script>
 let selectedCategory = "all";
+
+/* ---- Doğum günü etkinliği ----
+   Etkinlik 8 Aralık 2026 Salı 23:59'da (Türkiye saati) biter.
+   Süre bitince etkinlik kartı ve penceresi otomatik kaldırılır. */
+const EVENT_END = new Date("2026-12-08T23:59:59+03:00").getTime();
+let eventExpired = false;
+
+function eventLeft() {
+    return EVENT_END - Date.now();
+}
+
+function expireEvent() {
+    if (eventExpired) return;
+    eventExpired = true;
+
+    const bar = document.getElementById("eventBar");
+    if (bar) bar.remove();
+
+    document.querySelectorAll('[data-event="birthday"]').forEach(el => el.remove());
+
+    closeNews();
+    const gameModal = document.getElementById("gameModal");
+    if (gameModal && gameModal.classList.contains("open")) closeGame();
+}
+
+(function initEventBar() {
+    const bar = document.getElementById("eventBar");
+    if (!bar) return;
+    const timerEl = document.getElementById("eventTimer");
+    let timerId = 0;
+
+    function pad(n) { return n < 10 ? "0" + n : String(n); }
+
+    function tick() {
+        const left = eventLeft();
+        if (left <= 0) {
+            clearInterval(timerId);
+            expireEvent();
+            return;
+        }
+
+        const total = Math.floor(left / 1000);
+        const d = Math.floor(total / 86400);
+        const h = Math.floor((total % 86400) / 3600);
+        const m = Math.floor((total % 3600) / 60);
+        const s = total % 60;
+
+        timerEl.innerHTML =
+            (d > 0 ? "<b>" + d + "</b> gün " : "") +
+            "<b>" + pad(h) + "</b>:<b>" + pad(m) + "</b>:<b>" + pad(s) + "</b>";
+    }
+
+    tick();
+    if (!eventExpired) timerId = setInterval(tick, 1000);
+})();
 
 function filterCategory(category, button) {
     selectedCategory = category;
@@ -1258,25 +1319,39 @@ function closeAdminPanel() {
 
 /* ---- Yenilikler penceresi ---- */
 function openNews() {
-    document.getElementById("newsModal").classList.add("open");
+    if (eventExpired || eventLeft() <= 0) {
+        expireEvent();
+        return;
+    }
+    const modal = document.getElementById("newsModal");
+    if (modal) modal.classList.add("open");
 }
 
 function closeNews() {
-    document.getElementById("newsModal").classList.remove("open");
+    const modal = document.getElementById("newsModal");
+    if (modal) modal.classList.remove("open");
 }
 
-document.getElementById("newsModal").addEventListener("click", e => {
-    if (e.target.id === "newsModal") closeNews();
-});
+const newsModalEl = document.getElementById("newsModal");
+if (newsModalEl) {
+    newsModalEl.addEventListener("click", e => {
+        if (e.target.id === "newsModal") closeNews();
+    });
+}
 
 window.addEventListener("load", () => {
+    if (eventExpired || eventLeft() <= 0) {
+        expireEvent();
+        return;
+    }
     setTimeout(openNews, 300);
 });
 
 document.addEventListener("keydown", e => {
     if (e.key !== "Escape") return;
 
-    if (document.getElementById("newsModal").classList.contains("open")) {
+    const newsModal = document.getElementById("newsModal");
+    if (newsModal && newsModal.classList.contains("open")) {
         closeNews();
     } else if (document.getElementById("submitModal").classList.contains("open")) {
         closeSubmit();
