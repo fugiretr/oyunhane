@@ -37,18 +37,30 @@ jobs:
           blocks = [
               ("<!-- EVENT-CEMAL-BASLA -->", "<!-- EVENT-CEMAL-BITIR -->"),
               ("<!-- EVENT-NEWS-BASLA -->", "<!-- EVENT-NEWS-BITIR -->"),
+              ("<!-- EVENT-BG-BASLA -->", "<!-- EVENT-BG-BITIR -->"),
+              ("/* EVENT-BG-BASLA */", "/* EVENT-BG-BITIR */"),
+              ("<!-- EVENT-GIFT-BASLA -->", "<!-- EVENT-GIFT-BITIR -->"),
           ]
           for start, end in blocks:
-              if start in s and end in s:
+              while start in s and end in s:
                   a = s.index(start)
-                  b = s.index(end) + len(end)
+                  b = s.index(end, a) + len(end)
                   s = s[:a] + s[b:]
           p.write_text(s, encoding="utf-8")
 
-          for name in ("cemal.html", "images/cemal.jpg"):
+          for name in (
+              "cemal.html",
+              "images/cemal.jpg",
+              "videos/cemal-dogum-gunu.mp4",
+              "videos/cemal-dogum-gunu-bg.mp4",
+          ):
               f = Path(name)
               if f.exists():
                   f.unlink()
+
+          vd = Path("videos")
+          if vd.exists() and not any(vd.iterdir()):
+              vd.rmdir()
 
           wf = Path(".github/workflows/event-cleanup.yml")
           if wf.exists():
