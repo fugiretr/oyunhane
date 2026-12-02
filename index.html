@@ -166,6 +166,14 @@ main {
     border-color: #8b7cff;
 }
 
+.card.event-card {
+    border-color: #ff4f9a;
+}
+
+.card.event-card:hover {
+    border-color: #ff8fc4;
+}
+
 .game-icon {
     height: 125px;
     background: linear-gradient(135deg, #29234e, #171827);
@@ -815,6 +823,22 @@ footer {
 
 <div class="games">
 
+    <!-- EVENT-CEMAL-BASLA -->
+    <div class="card event-card" data-name="cemal gazabi kucuk cemaller boss cemal dalga troll dogum gunu pasta arena dogumgunu" data-category="arena" data-event="birthday">
+        <div class="game-thumb">
+            <img src="images/cemal.jpg" alt="Cemal'in Gazabı" loading="lazy">
+            <span class="event-badge">EVENT</span>
+        </div>
+        <h2>Cemal'in Gazabı</h2>
+        <p>Küçük Cemaller dalga dalga geliyor. 5. dalgadan sonra alev gözlü Boss Cemal uyanır.</p>
+        <span class="tag">Arena • Troll</span>
+
+        <button class="play-button"
+            onclick="openGame('cemal.html','Cemal\'in Gazabı')"
+        >OYNA</button>
+    </div>
+    <!-- EVENT-CEMAL-BITIR -->
+
     <div class="card" data-name="bilardo billiards 8 top 8ball pool spor havuz tek kisilik iki kisilik bot sirayla" data-category="sports">
         <div class="game-thumb"><img src="images/bilardo.jpg" alt="Bilardo" loading="lazy"></div>
         <h2>Bilardo</h2>
@@ -847,22 +871,6 @@ footer {
             onclick="openGame('sondalga.html','Son Dalga')"
         >OYNA</button>
     </div>
-
-    <!-- EVENT-CEMAL-BASLA -->
-    <div class="card" data-name="cemal gazabi kucuk cemaller boss cemal dalga troll dogum gunu pasta arena dogumgunu" data-category="arena" data-event="birthday">
-        <div class="game-thumb">
-            <img src="images/cemal.jpg" alt="Cemal'in Gazabı" loading="lazy">
-            <span class="event-badge">EVENT</span>
-        </div>
-        <h2>Cemal'in Gazabı</h2>
-        <p>Küçük Cemaller dalga dalga geliyor. 5. dalgadan sonra alev gözlü Boss Cemal uyanır.</p>
-        <span class="tag">Arena • Troll</span>
-
-        <button class="play-button"
-            onclick="openGame('cemal.html','Cemal\'in Gazabı')"
-        >OYNA</button>
-    </div>
-    <!-- EVENT-CEMAL-BITIR -->
 
     <div class="card" data-name="nisanci arena online fps cs nisanci" data-category="shooter">
         <div class="game-thumb"><img src="images/nisanci.jpg" alt="Nişancı Arena" loading="lazy"></div>
