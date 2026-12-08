@@ -731,113 +731,7 @@ footer {
 .b-del { background: #3a2a2f; color: #ff9a9a; }
 .b-del:hover { background: #4a343b; }
 
-/* EVENT-BG-BASLA */
-.event-bg {
-    position: fixed;
-    inset: 0;
-    z-index: -1;
-    overflow: hidden;
-    background: #10111b;
-    pointer-events: none;
-}
-.event-bg video {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-    display: block;
-    filter: saturate(1.05);
-}
-.event-bg::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-    background:
-        radial-gradient(120% 90% at 50% 0%, rgba(16, 17, 27, .3), rgba(16, 17, 27, .8) 78%),
-        linear-gradient(180deg, rgba(16, 17, 27, .5), rgba(16, 17, 27, .7));
-}
-.event-bg ~ header {
-    background: rgba(23, 24, 39, .86);
-    backdrop-filter: blur(8px);
-}
-.event-bg ~ main .hero {
-    background: linear-gradient(120deg, rgba(36, 32, 68, .84), rgba(23, 24, 39, .88));
-    backdrop-filter: blur(4px);
-}
-.event-top-btn {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 38px;
-    height: 38px;
-    padding: 0;
-    border-radius: 50%;
-    border: 1px solid #ff4f9a;
-    background: #241a2b;
-    color: #ffd9ea;
-    font-size: 17px;
-    line-height: 1;
-    cursor: pointer;
-    transition: .2s;
-}
-.event-top-btn:hover {
-    background: #3a2236;
-    box-shadow: 0 0 14px rgba(255, 79, 154, .45);
-    transform: translateY(-1px);
-}
-.event-top-btn.on {
-    background: linear-gradient(135deg, #ff8fc4, #ff4f9a);
-    color: #fff;
-}
-.event-gift-btn {
-    width: 40px;
-    height: 40px;
-    font-size: 19px;
-    animation: giftPulse 2.4s ease-in-out infinite;
-}
-@keyframes giftPulse {
-    50% { box-shadow: 0 0 18px rgba(255, 79, 154, .65); transform: scale(1.06); }
-}
-.gift-modal {
-    position: fixed;
-    inset: 0;
-    z-index: 10000;
-    display: none;
-    align-items: center;
-    justify-content: center;
-    padding: 26px;
-    background: rgba(5, 6, 12, .94);
-    backdrop-filter: blur(6px);
-}
-.gift-modal.open { display: flex; }
-body.gift-open { overflow: hidden; }
-.gift-modal video {
-    width: min(96vw, 1500px);
-    max-height: 88vh;
-    border-radius: 14px;
-    background: #000;
-    box-shadow: 0 24px 80px rgba(0, 0, 0, .7), 0 0 0 1px rgba(255, 79, 154, .35);
-}
-.gift-close {
-    position: absolute;
-    top: 18px;
-    right: 20px;
-    width: 42px;
-    height: 42px;
-    border-radius: 50%;
-    border: 1px solid #ff4f9a;
-    background: #241a2b;
-    color: #fff;
-    font-size: 18px;
-    cursor: pointer;
-}
-.gift-close:hover { background: #ff4f9a; }
-@media (max-width: 600px) {
-    .gift-modal { padding: 10px; }
-    .gift-modal video { width: 100%; max-height: 78vh; }
-    .gift-close { top: 10px; right: 10px; }
-    .event-top-btn { width: 36px; height: 36px; font-size: 16px; }
-}
-/* EVENT-BG-BITIR */
+
 
 /* ---- Doğum günü etkinliği sayacı ---- */
 .event-bar {
@@ -885,13 +779,7 @@ body.gift-open { overflow: hidden; }
 
 <body>
 
-<!-- EVENT-BG-BASLA -->
-<div class="event-bg" data-event="birthday" aria-hidden="true">
-    <video id="eventBgVideo" autoplay muted loop playsinline preload="auto">
-        <source src="videos/cemal-dogum-gunu-bg.mp4" type="video/mp4">
-    </video>
-</div>
-<!-- EVENT-BG-BITIR -->
+
 
 <div class="event-bar" id="eventBar">
     <span class="event-label"><span>🎂</span> Cemal'in Doğum Günü Etkinliği</span>
@@ -941,21 +829,7 @@ body.gift-open { overflow: hidden; }
 
 <div class="games">
 
-    <!-- EVENT-CEMAL-BASLA -->
-    <div class="card event-card" data-name="cemal gazabi kucuk cemaller boss cemal dalga troll dogum gunu pasta arena dogumgunu" data-category="arena" data-event="birthday">
-        <div class="game-thumb">
-            <img src="images/cemal.jpg" alt="Cemal'in Gazabı" loading="lazy">
-            <span class="event-badge">EVENT</span>
-        </div>
-        <h2>Cemal'in Gazabı</h2>
-        <p>Küçük Cemaller dalga dalga geliyor. 5. dalgadan sonra alev gözlü Boss Cemal uyanır.</p>
-        <span class="tag">Arena • Troll</span>
-
-        <button class="play-button"
-            onclick="openGame('cemal.html','Cemal\'in Gazabı')"
-        >OYNA</button>
-    </div>
-    <!-- EVENT-CEMAL-BITIR -->
+    
 
     <div class="card" data-name="bilardo billiards 8 top 8ball pool spor havuz tek kisilik iki kisilik bot sirayla" data-category="sports">
         <div class="game-thumb"><img src="images/bilardo.jpg" alt="Bilardo" loading="lazy"></div>
@@ -1033,16 +907,7 @@ body.gift-open { overflow: hidden; }
     OYUNHANE © 2026 | İyi eğlenceler!
 </footer>
 
-<!-- EVENT-NEWS-BASLA -->
-<div class="news-modal" id="newsModal" data-event="birthday">
-    <div class="news-card" role="dialog" aria-modal="true" aria-labelledby="newsTitle">
-        <img class="news-photo" src="images/cemal.jpg" alt="Cemal">
-        <h2 id="newsTitle">İyi ki doğdun Cemal</h2>
-        <button class="news-ok" onclick="closeNews()">Kapat</button>
-        <div class="news-hint">Kapatmak için Esc</div>
-    </div>
-</div>
-<!-- EVENT-NEWS-BITIR -->
+
 
 <div class="submit-modal" id="submitModal">
     <div class="submit-card" role="dialog" aria-modal="true" aria-labelledby="submitTitle">
@@ -2177,12 +2042,7 @@ function adminExpired() {
 loadSubmittedGames();
 </script>
 
-<!-- EVENT-GIFT-BASLA -->
-<div class="gift-modal" id="giftModal" data-event="birthday">
-    <button class="gift-close" type="button" onclick="closeGiftVideo()" aria-label="Videoyu kapat">✕</button>
-    <video id="giftVideo" controls playsinline preload="none"></video>
-</div>
-<!-- EVENT-GIFT-BITIR -->
+
 
 </body>
 </html>
