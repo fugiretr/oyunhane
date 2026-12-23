@@ -904,12 +904,12 @@ footer {
 <div class="submit-modal" id="submitModal">
     <div class="submit-card" role="dialog" aria-modal="true" aria-labelledby="submitTitle">
         <h2 id="submitTitle">Oyununu Ekle</h2>
-        <p class="submit-sub">HTML5 oyununu gönder, doğrulandıktan sonra sitede yayınlansın.</p>
+        <p class="submit-sub">HTML5 veya Flash (.swf) oyununu gönder, doğrulandıktan sonra sitede yayınlansın.</p>
 
         <div class="submit-note">
             ⚠️ Başvurun <b>yetkililer tarafından doğrulandığında</b> siteye eklenir.
-            Onaylanan oyunlar "Topluluk" etiketiyle listelenir. Çalışmayan veya uygunsuz
-            oyunlar eklenmez.
+            Onaylanan oyunlar "Topluluk" etiketiyle listelenir. Flash oyunlar Ruffle ile oynatılır.
+            Çalışmayan veya uygunsuz oyunlar eklenmez.
         </div>
 
         <form id="submitForm" onsubmit="sendGame(event)">
@@ -940,9 +940,9 @@ footer {
             </div>
 
             <div class="submit-row">
-                <label for="sgFile">Oyun dosyası (.html) *</label>
-                <input type="file" id="sgFile" accept=".html,.htm,text/html" required onchange="checkGameFile()">
-                <div class="file-hint" id="sgFileHint">Tek dosya olmalı, en fazla 3 MB. Resim/ses gerekiyorsa dosyanın içine gömülü olmalı.</div>
+                <label for="sgFile">Oyun dosyası (.html veya .swf) *</label>
+                <input type="file" id="sgFile" accept=".html,.htm,.swf,text/html,application/x-shockwave-flash" required onchange="checkGameFile()">
+                <div class="file-hint" id="sgFileHint">Tek dosya: .html veya .swf. Flash oyunlar Ruffle ile oynatılır. Resim/ses dosyanın içine gömülü olmalı.</div>
             </div>
 
             <div class="submit-row">
@@ -1629,6 +1629,7 @@ function closeGame() {
             author: String(meta.author || "Anonim").slice(0, 24),
             desc: String(meta.desc || "").slice(0, 160),
             category: category,
+            kind: meta.kind === "flash" ? "flash" : "html",
             size: typeof meta.size === "number" && meta.size > 0 ? meta.size : html.length,
             thumb: typeof meta.thumb === "string" ? meta.thumb.slice(0, 800000) : "",
             createdAt: typeof meta.createdAt === "number" && meta.createdAt > 0 ? meta.createdAt : Date.now(),
@@ -1669,7 +1670,7 @@ function closeGame() {
         const title = document.createElement("b");
         title.textContent = meta.name || "Oyun";
         const line1 = document.createElement("span");
-        line1.textContent = (meta.author || "Anonim") + " • " + mbText(meta.size) + " • " + (meta.category || "other");
+        line1.textContent = (meta.author || "Anonim") + " • " + mbText(meta.size) + " • " + (meta.category || "other") + (meta.kind === "flash" ? " • Flash" : "");
         const line2 = document.createElement("span");
         line2.textContent = meta.desc || "";
         info.append(title, line1, line2);
@@ -2015,9 +2016,15 @@ const PRESENCE_URL = "https://oyunhane-9a3bd-default-rtdb.europe-west1.firebased
 const GAMES_URL = PRESENCE_URL.replace(/\/$/, "") + "/submissions";
 const PUBLIC_URL = PRESENCE_URL.replace(/\/$/, "") + "/public";
 const GAME_ID_RE = /^g[a-z0-9]{5,40}$/;
-const MAX_GAME_BYTES = 3 * 1024 * 1024;
 const MAX_THUMB_BYTES = 400 * 1024;
-const FILE_HINT = "Tek dosya olmalı, en fazla 3 MB. Resim/ses gerekiyorsa dosyanın içine gömülü olmalı.";
+// Firebase Realtime Database tek metin değeri sınırı (~10 MB). Daha büyük dosyalar için
+// Firebase Storage gerekir; bu yüzden burada sadece sunucunun fiili sınırı kontrol edilir.
+const DB_MAX_STRING_BYTES = 10000000;
+const FLASH_RUFFLE_CDNS = [
+    "https://cdn.jsdelivr.net/npm/@ruffle-rs/ruffle@0.8.0/ruffle.js",
+    "https://unpkg.com/@ruffle-rs/ruffle@0.8.0/ruffle.js"
+];
+const FILE_HINT = "Tek dosya: .html veya .swf. Flash oyunlar Ruffle ile oynatılır. Resim/ses dosyanın içine gömülü olmalı.";
 const THUMB_HINT = "PNG/JPG, en fazla 400 KB. Boş bırakırsan otomatik kapak kullanılır.";
 
 let sgThumb = "";
@@ -2026,6 +2033,78 @@ let communityGames = {};
 function mbText(bytes) {
     const n = (bytes || 0) / (1024 * 1024);
     return (n < 1 ? n.toFixed(2) : n.toFixed(1)) + " MB";
+}
+
+function escapeHtmlText(text) {
+    return String(text || "").replace(/[&<>"']/g, ch => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+    }[ch]));
+}
+
+function readFileAsDataUrl(file) {
+    return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || ""));
+        reader.onerror = () => reject(reader.error || new Error("dosya okunamadı"));
+        reader.readAsDataURL(file);
+    });
+}
+
+async function swfFileOk(file) {
+    const head = new Uint8Array(await file.slice(0, 3).arrayBuffer());
+    const magic = String.fromCharCode(head[0] || 0, head[1] || 0, head[2] || 0);
+    return magic === "FWS" || magic === "CWS" || magic === "ZWS";
+}
+
+/* Flash (.swf) dosyasını Ruffle ile oynatan tek dosyalık HTML kabuğu üretir.
+   SWF base64 olarak gömülür; iframe içinde blob URL'ye çevrilip Ruffle'a verilir.
+   Ruffle sürümü sabitlenmiştir; birincil CDN yüklenemezse ikincisi denenir. */
+function buildFlashHtml(swfBase64, title) {
+    const safeTitle = escapeHtmlText(title || "Flash Oyunu").slice(0, 80);
+    const sources = JSON.stringify(FLASH_RUFFLE_CDNS);
+    return [
+        '<!DOCTYPE html>',
+        '<html lang="tr"><head><meta charset="utf-8">',
+        '<meta name="viewport" content="width=device-width,initial-scale=1">',
+        '<title>' + safeTitle + '</title>',
+        '<style>',
+        'html,body{margin:0;width:100%;height:100%;background:#000;overflow:hidden}',
+        '#flashRoot{width:100%;height:100%;display:flex;align-items:center;justify-content:center}',
+        'ruffle-player{width:100%;height:100%}',
+        '.flash-msg{color:#fff;font:14px/1.5 Arial,sans-serif;text-align:center;padding:24px;max-width:420px}',
+        '</style></head><body>',
+        '<div id="flashRoot"><div class="flash-msg">Flash oyunu yükleniyor...</div></div>',
+        '<script type="application/octet-stream" id="swfData">' + swfBase64 + '<\/script>',
+        '<script>',
+        '(function(){',
+        'var sources=' + sources + ';',
+        'function showMessage(text){var root=document.getElementById("flashRoot");root.innerHTML="";var box=document.createElement("div");box.className="flash-msg";box.textContent=text;root.appendChild(box);}',
+        'function start(){',
+        'try{',
+        'window.RufflePlayer=window.RufflePlayer||{};',
+        'window.RufflePlayer.config=Object.assign({autoplay:"auto",unmuteOverlay:"visible",allowScriptAccess:false,allowFullscreen:true,showSwfDownload:false,scale:"showAll",letterbox:"fullscreen",warnOnUnsupportedContent:true,splashScreen:true,preloader:true},window.RufflePlayer.config||{});',
+        'var b64=document.getElementById("swfData").textContent.replace(/\\s+/g,"");',
+        'var bin=atob(b64);var bytes=new Uint8Array(bin.length);for(var i=0;i<bin.length;i++){bytes[i]=bin.charCodeAt(i);}',
+        'var blob=new Blob([bytes],{type:"application/x-shockwave-flash"});',
+        'var swfUrl=URL.createObjectURL(blob);',
+        'var player=window.RufflePlayer.newest().createPlayer();',
+        'player.style.width="100%";player.style.height="100%";',
+        'var root=document.getElementById("flashRoot");root.innerHTML="";root.appendChild(player);',
+        'Promise.resolve(player.load({url:swfUrl})).catch(function(err){showMessage("Flash oyunu başlatılamadı"+(err&&err.message?" ("+err.message+")":"")+".");});',
+        '}catch(err){showMessage("Flash oyunu başlatılamadı"+(err&&err.message?" ("+err.message+")":"")+".");}',
+        '}',
+        'function loadSource(index){',
+        'if(index>=sources.length){showMessage("Flash oynatıcısı yüklenemedi. İnternet bağlantını kontrol et.");return;}',
+        'var script=document.createElement("script");',
+        'script.src=sources[index];',
+        'script.onload=function(){if(window.RufflePlayer&&typeof window.RufflePlayer.newest==="function"){start();}else{script.remove();loadSource(index+1);}};',
+        'script.onerror=function(){script.remove();loadSource(index+1);};',
+        'document.head.appendChild(script);',
+        '}',
+        'loadSource(0);',
+        '})();',
+        '<\/script></body></html>'
+    ].join("\n");
 }
 
 /* --- gönderme formu --- */
@@ -2056,18 +2135,13 @@ function checkGameFile() {
         hint.textContent = FILE_HINT;
         return false;
     }
-    if (!/\.html?$/i.test(file.name)) {
+    if (!/\.(html?|swf)$/i.test(file.name)) {
         hint.className = "file-hint bad";
-        hint.textContent = "Sadece .html dosyası kabul edilir.";
-        return false;
-    }
-    if (file.size > MAX_GAME_BYTES) {
-        hint.className = "file-hint bad";
-        hint.textContent = "Dosya çok büyük (" + mbText(file.size) + "). En fazla 3 MB olabilir.";
+        hint.textContent = "Sadece .html veya .swf dosyası kabul edilir.";
         return false;
     }
 
-    hint.textContent = file.name + " • " + mbText(file.size);
+    hint.textContent = file.name + " • " + mbText(file.size) + (/\.swf$/i.test(file.name) ? " • Flash (Ruffle)" : "");
     return true;
 }
 
@@ -2141,25 +2215,46 @@ async function sendGame(event) {
     status.textContent = "Gönderiliyor...";
 
     try {
-        const html = await file.text();
-        if (html.length > MAX_GAME_BYTES) throw new Error("dosya çok büyük");
-        if (!/<[a-z!]/i.test(html)) throw new Error("html değil");
-
+        const isFlash = /\.swf$/i.test(file.name);
         const id = "g" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 
-        const payload = {
-            meta: {
-                name: name.slice(0, 40),
-                author: (author || "Anonim").slice(0, 24),
-                desc: desc.slice(0, 160),
-                category: category,
-                size: html.length,
-                thumb: sgThumb || "",
-                createdAt: Date.now(),
-                status: "pending"
-            },
-            html: html
+        const meta = {
+            name: name.slice(0, 40),
+            author: (author || "Anonim").slice(0, 24),
+            desc: desc.slice(0, 160),
+            category: category,
+            size: file.size,
+            thumb: sgThumb || "",
+            createdAt: Date.now(),
+            status: "pending",
+            kind: isFlash ? "flash" : "html"
         };
+
+        let html;
+
+        if (isFlash) {
+            if (!(await swfFileOk(file))) throw new Error("geçerli bir .swf dosyası değil");
+            // Tek metin değeri Firebase'de ~10 MB ile sınırlı; base64 ~%33 büyüttüğü için SWF için ~7,5 MB.
+            if (Math.ceil(file.size / 3) * 4 + 8000 > DB_MAX_STRING_BYTES) {
+                throw new Error("dosya Firebase sınırını aşıyor (Flash için en fazla ~7,5 MB)");
+            }
+
+            const dataUrl = await readFileAsDataUrl(file);
+            const comma = dataUrl.indexOf(",");
+            if (comma < 0) throw new Error("dosya okunamadı");
+            html = buildFlashHtml(dataUrl.slice(comma + 1), meta.name);
+            if (html.length > DB_MAX_STRING_BYTES) {
+                throw new Error("dosya Firebase sınırını aşıyor (tek dosya en fazla ~10 MB)");
+            }
+        } else {
+            if (file.size > DB_MAX_STRING_BYTES) {
+                throw new Error("dosya Firebase sınırını aşıyor (tek dosya en fazla ~10 MB)");
+            }
+            html = await file.text();
+            if (!/<[a-z!]/i.test(html)) throw new Error("html değil");
+        }
+
+        const payload = { meta: meta, html: html };
 
         const res = await fetch(GAMES_URL + "/" + id + ".json", {
             method: "PUT",
@@ -2217,7 +2312,7 @@ function buildCommunityCard(id, meta) {
     card.className = "card";
     card.dataset.community = "1";
     card.dataset.category = meta.category || "other";
-    card.dataset.name = [meta.name, meta.author, meta.desc, "topluluk"].join(" ").toLowerCase();
+    card.dataset.name = [meta.name, meta.author, meta.desc, "topluluk", meta.kind === "flash" ? "flash" : ""].join(" ").toLowerCase();
 
     const thumb = document.createElement("div");
     thumb.className = "game-thumb";
@@ -2248,7 +2343,7 @@ function buildCommunityCard(id, meta) {
 
     const tag = document.createElement("span");
     tag.className = "tag";
-    tag.textContent = categoryLabel(meta.category);
+    tag.textContent = categoryLabel(meta.category) + (meta.kind === "flash" ? " • Flash" : "");
 
     const author = document.createElement("span");
     author.className = "tag author";

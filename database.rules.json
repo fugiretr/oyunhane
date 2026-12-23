@@ -33,8 +33,11 @@
           "category": {
             ".validate": "newData.val() === 'rhythm' || newData.val() === 'shooter' || newData.val() === 'arena' || newData.val() === 'sports' || newData.val() === 'other'"
           },
+          "kind": {
+            ".validate": "newData.val() === 'html' || newData.val() === 'flash'"
+          },
           "size": {
-            ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 4000000"
+            ".validate": "newData.isNumber() && newData.val() >= 1"
           },
           "thumb": {
             ".validate": "newData.isString() && newData.val().length <= 800000"
@@ -50,7 +53,7 @@
           }
         },
         "html": {
-          ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 4000000"
+          ".validate": "newData.isString() && newData.val().length > 0"
         }
       }
     },
@@ -73,8 +76,11 @@
           "category": {
             ".validate": "newData.val() === 'rhythm' || newData.val() === 'shooter' || newData.val() === 'arena' || newData.val() === 'sports' || newData.val() === 'other'"
           },
+          "kind": {
+            ".validate": "newData.val() === 'html' || newData.val() === 'flash'"
+          },
           "size": {
-            ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 4000000"
+            ".validate": "newData.isNumber() && newData.val() >= 1"
           },
           "thumb": {
             ".validate": "newData.isString() && newData.val().length <= 800000"
@@ -90,7 +96,7 @@
           }
         },
         "html": {
-          ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 4000000"
+          ".validate": "newData.isString() && newData.val().length > 0"
         }
       }
     },
