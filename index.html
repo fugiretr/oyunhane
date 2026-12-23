@@ -661,6 +661,7 @@ footer {
     margin-bottom: 16px;
 }
 .admin-section-head h3 { color: #f5c542; font-size: 17px; letter-spacing: .4px; }
+.admin-head-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .admin-refresh {
     background: #292b40;
     color: #d8d7e6;
@@ -671,6 +672,7 @@ footer {
     cursor: pointer;
 }
 .admin-refresh:hover { background: #34354c; }
+.admin-refresh:disabled { opacity: .55; cursor: default; }
 .admin-empty { color: #8f90a8; font-size: 14px; }
 
 .admin-game {
@@ -1039,7 +1041,10 @@ footer {
     <div class="admin-body" id="adminBody">
         <div class="admin-section-head">
             <h3>Oyun Başvuruları</h3>
-            <button class="admin-refresh" onclick="loadAdminGames()">↻ Yenile</button>
+            <div class="admin-head-actions">
+                <button class="admin-refresh" id="publishMissingBtn" onclick="publishMissingGames()">Onaylıları Yayına Al</button>
+                <button class="admin-refresh" onclick="loadAdminGames()">↻ Yenile</button>
+            </div>
         </div>
         <div id="adminGames"><p class="admin-empty">Yükleniyor...</p></div>
     </div>
@@ -1595,24 +1600,231 @@ function closeGame() {
         }
     };
 
-    /* ---- Başvuru işlemleri ---- */
-    window.setGameStatus = async function (id, status) {
-        try {
-            let res = await authorizedFetch(GAMES_URL + "/" + id + "/meta/status.json", {
-                method: "PUT",
-                body: JSON.stringify(status)
-            });
-            if (!res.ok) throw new Error("HTTP " + res.status);
+    /* ---- Başvuru işlemleri (yalnızca admin) ----
+       Başvurular /submissions altında yalnızca admin tarafından okunur.
+       Onaylanan oyunun bir kopyası /public/<id> altına yayınlanır; portal
+       yalnızca /public düğümünü okur. Böylece bekleyen/reddedilen HTML
+       herkese açık olmaz. */
+    async function adminGetJson(url) {
+        const res = await authorizedFetch(url);
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        return await res.json();
+    }
 
+    function showAdminMessage(text) {
+        const box = document.getElementById("adminGames");
+        if (!box) return;
+        box.innerHTML = "";
+        const p = document.createElement("p");
+        p.className = "admin-empty";
+        p.textContent = text;
+        box.appendChild(p);
+    }
+
+    function publicMetaFrom(meta, html, approvedAt) {
+        const category = ["rhythm", "shooter", "arena", "sports", "other"].indexOf(meta.category) !== -1
+            ? meta.category : "other";
+        return {
+            name: String(meta.name || "Oyun").slice(0, 40),
+            author: String(meta.author || "Anonim").slice(0, 24),
+            desc: String(meta.desc || "").slice(0, 160),
+            category: category,
+            size: typeof meta.size === "number" && meta.size > 0 ? meta.size : html.length,
+            thumb: typeof meta.thumb === "string" ? meta.thumb.slice(0, 800000) : "",
+            createdAt: typeof meta.createdAt === "number" && meta.createdAt > 0 ? meta.createdAt : Date.now(),
+            status: "approved",
+            approvedAt: approvedAt
+        };
+    }
+
+    async function previewSubmission(id, title) {
+        prepareCommunityFrame(title);
+        try {
+            const res = await authorizedFetch(GAMES_URL + "/" + id + "/html.json");
+            if (!res.ok) throw new Error("HTTP " + res.status);
+            showCommunityHtml(await res.json());
+        } catch (e) {
+            showCommunityError();
+            if (e.message === "Oturum bitti") adminExpired();
+        }
+    }
+
+    function adminGameRow(id, meta, isPublic) {
+        const row = document.createElement("div");
+        row.className = "admin-game";
+
+        const thumb = document.createElement("div");
+        thumb.className = "ag-thumb";
+        if (meta.thumb && /^data:image\//.test(meta.thumb)) {
+            const img = document.createElement("img");
+            img.src = meta.thumb;
+            img.alt = "";
+            thumb.appendChild(img);
+        } else {
+            thumb.textContent = (meta.name || "?").charAt(0);
+        }
+
+        const info = document.createElement("div");
+        info.className = "ag-info";
+        const title = document.createElement("b");
+        title.textContent = meta.name || "Oyun";
+        const line1 = document.createElement("span");
+        line1.textContent = (meta.author || "Anonim") + " • " + mbText(meta.size) + " • " + (meta.category || "other");
+        const line2 = document.createElement("span");
+        line2.textContent = meta.desc || "";
+        info.append(title, line1, line2);
+
+        const approved = meta.status === "approved";
+        const status = document.createElement("span");
+        if (approved && !isPublic) {
+            status.className = "st pending";
+            status.textContent = "YAYINDA DEĞİL";
+        } else {
+            status.className = "st " + (meta.status || "pending");
+            status.textContent = approved ? "ONAYLI"
+                : meta.status === "rejected" ? "REDDEDİLDİ" : "BEKLİYOR";
+        }
+
+        const acts = document.createElement("div");
+        acts.className = "ag-acts";
+
+        const view = document.createElement("button");
+        view.className = "b-view";
+        view.textContent = "Önizle";
+        view.onclick = () => previewSubmission(id, meta.name || "Önizleme");
+        acts.appendChild(view);
+
+        if (!approved || !isPublic) {
+            const ok = document.createElement("button");
+            ok.className = "b-ok";
+            ok.textContent = approved ? "Yayına Al" : "Onayla";
+            ok.onclick = () => setGameStatus(id, "approved");
+            acts.appendChild(ok);
+        }
+
+        if (approved) {
+            if (isPublic) {
+                const no = document.createElement("button");
+                no.className = "b-no";
+                no.textContent = "Yayından Kaldır";
+                no.onclick = () => setGameStatus(id, "rejected");
+                acts.appendChild(no);
+            }
+        } else if (meta.status !== "rejected") {
+            const no = document.createElement("button");
+            no.className = "b-no";
+            no.textContent = "Reddet";
+            no.onclick = () => setGameStatus(id, "rejected");
+            acts.appendChild(no);
+        }
+
+        const del = document.createElement("button");
+        del.className = "b-del";
+        del.textContent = "Sil";
+        del.onclick = () => removeGame(id, meta.name || "Oyun");
+        acts.appendChild(del);
+
+        row.append(thumb, info, status, acts);
+        return row;
+    }
+
+    window.loadAdminGames = async function () {
+        const box = document.getElementById("adminGames");
+        if (!box) return;
+
+        showAdminMessage("Yükleniyor...");
+
+        try {
+            const shallow = await adminGetJson(GAMES_URL + ".json?shallow=true");
+            const ids = Object.keys(shallow || {}).filter(id => GAME_ID_RE.test(id));
+            if (!ids.length) {
+                showAdminMessage("Henüz başvuru yok.");
+                return;
+            }
+
+            const publicIds = new Set(await listPublicIds().catch(() => []));
+            const rows = (await Promise.all(ids.map(async id => {
+                try {
+                    const meta = await adminGetJson(GAMES_URL + "/" + id + "/meta.json");
+                    return meta ? { id: id, meta: meta, isPublic: publicIds.has(id) } : null;
+                } catch (e) {
+                    if (e.message === "Oturum bitti") throw e;
+                    return null;
+                }
+            }))).filter(Boolean);
+
+            if (!rows.length) {
+                showAdminMessage("Henüz başvuru yok.");
+                return;
+            }
+
+            const order = { pending: 0, approved: 1, rejected: 2 };
+            rows.sort((a, b) => {
+                const d = (order[a.meta.status] ?? 3) - (order[b.meta.status] ?? 3);
+                return d !== 0 ? d : (b.meta.createdAt || 0) - (a.meta.createdAt || 0);
+            });
+
+            const pending = rows.filter(r => r.meta.status === "pending").length;
+            const summary = document.createElement("p");
+            summary.className = "admin-empty";
+            summary.style.marginBottom = "14px";
+            summary.textContent = rows.length + " başvuru • " + pending + " onay bekliyor";
+
+            box.innerHTML = "";
+            box.appendChild(summary);
+            rows.forEach(r => box.appendChild(adminGameRow(r.id, r.meta, r.isPublic)));
+        } catch (e) {
+            if (e.message === "Oturum bitti") return adminExpired();
+            showAdminMessage("Başvurular yüklenemedi: " + e.message);
+        }
+    };
+
+    async function publishSubmission(id, sub) {
+        if (!sub || !sub.meta || typeof sub.html !== "string" || sub.html.length < 20) {
+            throw new Error("Başvuru verisi eksik");
+        }
+
+        const approvedAt = Date.now();
+        const published = {
+            meta: publicMetaFrom(sub.meta, sub.html, approvedAt),
+            html: sub.html
+        };
+
+        let res = await authorizedFetch(PUBLIC_URL + "/" + id + ".json", {
+            method: "PUT",
+            body: JSON.stringify(published)
+        });
+        if (!res.ok) throw new Error("HTTP " + res.status);
+
+        res = await authorizedFetch(GAMES_URL + "/" + id + "/meta.json", {
+            method: "PATCH",
+            body: JSON.stringify({ status: "approved", approvedAt: approvedAt })
+        });
+        if (!res.ok) {
+            await authorizedFetch(PUBLIC_URL + "/" + id + ".json", { method: "DELETE" }).catch(() => {});
+            throw new Error("HTTP " + res.status);
+        }
+    }
+
+    window.setGameStatus = async function (id, status) {
+        if (!GAME_ID_RE.test(id) || (status !== "approved" && status !== "rejected")) return;
+
+        try {
             if (status === "approved") {
-                res = await authorizedFetch(GAMES_URL + "/" + id + "/meta/approvedAt.json", {
-                    method: "PUT",
-                    body: JSON.stringify(Date.now())
+                const sub = await adminGetJson(GAMES_URL + "/" + id + ".json");
+                await publishSubmission(id, sub);
+            } else {
+                let res = await authorizedFetch(PUBLIC_URL + "/" + id + ".json", { method: "DELETE" });
+                if (!res.ok) throw new Error("HTTP " + res.status);
+
+                res = await authorizedFetch(GAMES_URL + "/" + id + "/meta.json", {
+                    method: "PATCH",
+                    body: JSON.stringify({ status: "rejected" })
                 });
                 if (!res.ok) throw new Error("HTTP " + res.status);
             }
 
-            await loadAdminGames();
+            await window.loadAdminGames();
             await refreshCommunityGames();
         } catch (e) {
             if (e.message === "Oturum bitti") return adminExpired();
@@ -1620,14 +1832,52 @@ function closeGame() {
         }
     };
 
-    window.removeGame = async function (id, name) {
-        if (!confirm('"' + name + '" başvurusu tamamen silinsin mi?')) return;
+    async function publishMissingIds() {
+        const shallow = await adminGetJson(GAMES_URL + ".json?shallow=true");
+        const ids = Object.keys(shallow || {}).filter(id => GAME_ID_RE.test(id));
+        const publicIds = new Set(await listPublicIds());
+        const missing = [];
+
+        for (const id of ids) {
+            const meta = await adminGetJson(GAMES_URL + "/" + id + "/meta.json");
+            if (!meta || meta.status !== "approved" || publicIds.has(id)) continue;
+            const sub = await adminGetJson(GAMES_URL + "/" + id + ".json");
+            await publishSubmission(id, sub);
+            missing.push(id);
+        }
+
+        return missing.length;
+    }
+
+    window.publishMissingGames = async function () {
+        const button = document.getElementById("publishMissingBtn");
+        if (button) button.disabled = true;
 
         try {
-            const res = await authorizedFetch(GAMES_URL + "/" + id + ".json", { method: "DELETE" });
+            const count = await publishMissingIds();
+            await window.loadAdminGames();
+            await refreshCommunityGames();
+            alert(count ? count + " oyun yayına alındı." : "Yayına alınacak eksik oyun yok.");
+        } catch (e) {
+            if (e.message === "Oturum bitti") return adminExpired();
+            alert("İşlem yapılamadı: " + e.message);
+        } finally {
+            if (button) button.disabled = false;
+        }
+    };
+
+    window.removeGame = async function (id, name) {
+        if (!GAME_ID_RE.test(id)) return;
+        if (!confirm('"' + name + '" başvurusu ve yayındaki kopyası tamamen silinsin mi?')) return;
+
+        try {
+            let res = await authorizedFetch(PUBLIC_URL + "/" + id + ".json", { method: "DELETE" });
             if (!res.ok) throw new Error("HTTP " + res.status);
 
-            await loadAdminGames();
+            res = await authorizedFetch(GAMES_URL + "/" + id + ".json", { method: "DELETE" });
+            if (!res.ok) throw new Error("HTTP " + res.status);
+
+            await window.loadAdminGames();
             await refreshCommunityGames();
         } catch (e) {
             if (e.message === "Oturum bitti") return adminExpired();
@@ -1757,10 +2007,13 @@ const PRESENCE_URL = "https://oyunhane-9a3bd-default-rtdb.europe-west1.firebased
 })();
 
 /* ---- Topluluk oyunları ----
-   Başvurular Firebase Realtime Database'te "submissions" altında tutulur.
-   Akış: kullanıcı gönderir (status: pending) -> admin panelden onaylar
-   (status: approved) -> portalda "TOPLULUK" kartı olarak görünür. */
+   Başvurular Firebase Realtime Database'te "submissions" altında tutulur ve
+   yalnızca admin okur. Akış: kullanıcı gönderir (status: pending) -> admin
+   onaylar -> oyunun kopyası "public" altına yayınlanır -> portal yalnızca
+   "public" düğümünü okuyup "TOPLULUK" kartı olarak gösterir. Yayından
+   kaldırılınca "public" kopyası silinir. */
 const GAMES_URL = PRESENCE_URL.replace(/\/$/, "") + "/submissions";
+const PUBLIC_URL = PRESENCE_URL.replace(/\/$/, "") + "/public";
 const GAME_ID_RE = /^g[a-z0-9]{5,40}$/;
 const MAX_GAME_BYTES = 3 * 1024 * 1024;
 const MAX_THUMB_BYTES = 400 * 1024;
@@ -1930,17 +2183,17 @@ async function sendGame(event) {
     }
 }
 
-/* --- portal: onaylı oyunlar --- */
-async function listSubmissionIds() {
-    const res = await fetch(GAMES_URL + ".json?shallow=true");
+/* --- portal: yayındaki onaylı oyunlar (public) --- */
+async function listPublicIds() {
+    const res = await fetch(PUBLIC_URL + ".json?shallow=true");
     if (!res.ok) throw new Error("HTTP " + res.status);
     const data = (await res.json()) || {};
     return Object.keys(data).filter(id => GAME_ID_RE.test(id));
 }
 
-async function fetchMeta(id) {
+async function fetchPublicMeta(id) {
     try {
-        const res = await fetch(GAMES_URL + "/" + id + "/meta.json");
+        const res = await fetch(PUBLIC_URL + "/" + id + "/meta.json");
         if (!res.ok) return null;
         return await res.json();
     } catch (e) {
@@ -2004,7 +2257,7 @@ function buildCommunityCard(id, meta) {
     const button = document.createElement("button");
     button.className = "play-button";
     button.textContent = "OYNA";
-    button.addEventListener("click", () => openSubmitted(id, meta.name || "Oyun"));
+    button.addEventListener("click", () => openPublicGame(id, meta.name || "Oyun"));
 
     card.append(thumb, title, desc, author, tag, button);
     return card;
@@ -2015,10 +2268,10 @@ async function loadSubmittedGames() {
     if (!wrap) return;
 
     try {
-        const ids = await listSubmissionIds();
+        const ids = await listPublicIds();
         if (!ids.length) return;
 
-        const metas = await Promise.all(ids.map(async id => ({ id, meta: await fetchMeta(id) })));
+        const metas = await Promise.all(ids.map(async id => ({ id, meta: await fetchPublicMeta(id) })));
         let added = 0;
 
         for (const item of metas) {
@@ -2054,7 +2307,7 @@ function withStorageShim(html) {
     return shim + html;
 }
 
-async function openSubmitted(id, title) {
+function prepareCommunityFrame(title) {
     const frame = document.getElementById("gameFrame");
     const external = document.getElementById("gameExternal");
 
@@ -2066,127 +2319,35 @@ async function openSubmitted(id, title) {
     frame.removeAttribute("sandbox");
     frame.removeAttribute("src");
     frame.srcdoc = '<!DOCTYPE html><body style="margin:0;background:#10111b;color:#fff;font-family:Arial,sans-serif;display:flex;align-items:center;justify-content:center;height:100vh;font-size:18px">Oyun yükleniyor...</body>';
+}
+
+function showCommunityHtml(html) {
+    if (typeof html !== "string" || html.length < 20) throw new Error("boş");
+
+    const frame = document.getElementById("gameFrame");
+    // Kullanıcı oyunu ayrı (opaque) origin'de, kısıtlı izinlerle çalışır.
+    frame.setAttribute("sandbox", "allow-scripts allow-pointer-lock allow-forms allow-modals allow-popups");
+    frame.srcdoc = withStorageShim(html);
+}
+
+function showCommunityError() {
+    const frame = document.getElementById("gameFrame");
+    frame.removeAttribute("sandbox");
+    frame.srcdoc = '<!DOCTYPE html><body style="margin:0;background:#10111b;color:#fff;font-family:Arial,sans-serif;display:flex;align-items:center;justify-content:center;height:100vh;font-size:17px;text-align:center;padding:30px">Oyun yüklenemedi. Sayfayı yenileyip tekrar dene.</body>';
+}
+
+async function openPublicGame(id, title) {
+    if (!GAME_ID_RE.test(id)) return;
+
+    prepareCommunityFrame(title);
 
     try {
-        const res = await fetch(GAMES_URL + "/" + id + "/html.json");
+        const res = await fetch(PUBLIC_URL + "/" + id + "/html.json");
         if (!res.ok) throw new Error("HTTP " + res.status);
-        const html = await res.json();
-        if (typeof html !== "string" || html.length < 20) throw new Error("boş");
-
-        // Kullanıcı oyunu ayrı (opaque) origin'de, kısıtlı izinlerle çalışır.
-        frame.setAttribute("sandbox", "allow-scripts allow-pointer-lock allow-forms allow-modals allow-popups");
-        frame.srcdoc = withStorageShim(html);
+        showCommunityHtml(await res.json());
     } catch (e) {
-        frame.removeAttribute("sandbox");
-        frame.srcdoc = '<!DOCTYPE html><body style="margin:0;background:#10111b;color:#fff;font-family:Arial,sans-serif;display:flex;align-items:center;justify-content:center;height:100vh;font-size:17px;text-align:center;padding:30px">Oyun yüklenemedi. Sayfayı yenileyip tekrar dene.</body>';
+        showCommunityError();
     }
-}
-
-/* --- admin: başvuru listesi --- */
-async function loadAdminGames() {
-    const box = document.getElementById("adminGames");
-    if (!box) return;
-
-    box.innerHTML = '<p class="admin-empty">Yükleniyor...</p>';
-
-    try {
-        const ids = await listSubmissionIds();
-        if (!ids.length) {
-            box.innerHTML = '<p class="admin-empty">Henüz başvuru yok.</p>';
-            return;
-        }
-
-        const rows = (await Promise.all(ids.map(async id => ({ id, meta: await fetchMeta(id) }))))
-            .filter(r => r.meta);
-
-        if (!rows.length) {
-            box.innerHTML = '<p class="admin-empty">Henüz başvuru yok.</p>';
-            return;
-        }
-
-        const order = { pending: 0, approved: 1, rejected: 2 };
-        rows.sort((a, b) => {
-            const d = (order[a.meta.status] ?? 3) - (order[b.meta.status] ?? 3);
-            return d !== 0 ? d : (b.meta.createdAt || 0) - (a.meta.createdAt || 0);
-        });
-
-        const pending = rows.filter(r => r.meta.status === "pending").length;
-        const summary = document.createElement("p");
-        summary.className = "admin-empty";
-        summary.style.marginBottom = "14px";
-        summary.textContent = rows.length + " başvuru • " + pending + " onay bekliyor";
-
-        box.innerHTML = "";
-        box.appendChild(summary);
-        rows.forEach(r => box.appendChild(adminGameRow(r.id, r.meta)));
-    } catch (e) {
-        box.innerHTML = '<p class="admin-empty">Başvurular yüklenemedi: ' + e.message + "</p>";
-    }
-}
-
-function adminGameRow(id, meta) {
-    const row = document.createElement("div");
-    row.className = "admin-game";
-
-    const thumb = document.createElement("div");
-    thumb.className = "ag-thumb";
-    if (meta.thumb && /^data:image\//.test(meta.thumb)) {
-        const img = document.createElement("img");
-        img.src = meta.thumb;
-        img.alt = "";
-        thumb.appendChild(img);
-    } else {
-        thumb.textContent = (meta.name || "?").charAt(0);
-    }
-
-    const info = document.createElement("div");
-    info.className = "ag-info";
-    const title = document.createElement("b");
-    title.textContent = meta.name || "Oyun";
-    const line1 = document.createElement("span");
-    line1.textContent = (meta.author || "Anonim") + " • " + mbText(meta.size) + " • " + (meta.category || "other");
-    const line2 = document.createElement("span");
-    line2.textContent = meta.desc || "";
-    info.append(title, line1, line2);
-
-    const status = document.createElement("span");
-    status.className = "st " + (meta.status || "pending");
-    status.textContent = meta.status === "approved" ? "ONAYLI"
-        : meta.status === "rejected" ? "REDDEDİLDİ" : "BEKLİYOR";
-
-    const acts = document.createElement("div");
-    acts.className = "ag-acts";
-
-    const view = document.createElement("button");
-    view.className = "b-view";
-    view.textContent = "Önizle";
-    view.onclick = () => openSubmitted(id, meta.name || "Önizleme");
-    acts.appendChild(view);
-
-    if (meta.status !== "approved") {
-        const ok = document.createElement("button");
-        ok.className = "b-ok";
-        ok.textContent = "Onayla";
-        ok.onclick = () => setGameStatus(id, "approved");
-        acts.appendChild(ok);
-    }
-
-    if (meta.status !== "rejected") {
-        const no = document.createElement("button");
-        no.className = "b-no";
-        no.textContent = meta.status === "approved" ? "Yayından Kaldır" : "Reddet";
-        no.onclick = () => setGameStatus(id, "rejected");
-        acts.appendChild(no);
-    }
-
-    const del = document.createElement("button");
-    del.className = "b-del";
-    del.textContent = "Sil";
-    del.onclick = () => removeGame(id, meta.name || "Oyun");
-    acts.appendChild(del);
-
-    row.append(thumb, info, status, acts);
-    return row;
 }
 
 loadSubmittedGames();
