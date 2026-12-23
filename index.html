@@ -419,6 +419,7 @@ footer {
 .admin-bar {
     display: flex;
     align-items: center;
+    flex-wrap: wrap;
     gap: 10px;
     padding: 12px 16px;
     background: #171827;
@@ -1013,9 +1014,36 @@ footer {
     </div>
 </div>
 
+<div class="admin-modal" id="pwModal">
+    <div class="admin-card">
+        <h2>Şifre Değiştir</h2>
+        <p>Admin hesabının giriş şifresini buradan değiştirebilirsin.</p>
+
+        <form onsubmit="submitPasswordChange(event)">
+            <div class="admin-field">
+                <input type="password" id="pwCurrent" placeholder="Mevcut şifre" autocomplete="current-password" spellcheck="false">
+            </div>
+            <div class="admin-field">
+                <input type="password" id="pwNew" placeholder="Yeni şifre (en az 6 karakter)" autocomplete="new-password" spellcheck="false">
+            </div>
+            <div class="admin-field">
+                <input type="password" id="pwNew2" placeholder="Yeni şifre (tekrar)" autocomplete="new-password" spellcheck="false">
+            </div>
+
+            <div class="admin-error" id="pwError"></div>
+
+            <div class="admin-actions">
+                <button type="button" class="admin-cancel" onclick="closePwModal()">İptal</button>
+                <button type="submit" class="admin-ok" id="pwSend">Kaydet</button>
+            </div>
+        </form>
+    </div>
+</div>
+
 <div class="admin-panel" id="adminPanel">
     <div class="admin-bar">
         <span class="admin-title">Admin Panel</span>
+        <button onclick="openPwModal()">Şifre Değiştir</button>
         <button onclick="adminLogout()">Çıkış</button>
         <button onclick="closeAdminPanel()">✕ Kapat</button>
     </div>
@@ -1280,98 +1308,347 @@ function closeGame() {
 
 /* ---- Admin girişi (Firebase Authentication) ----
    Şifre kodda durmaz; girişi Firebase doğrular. Admin yetkisi,
-   veritabanı kurallarındaki admin e-postasıyla sınırlıdır. */
-const FIREBASE_API_KEY = "AIzaSyDHDVveTzDvp18pVtah56H5_5qJKYMEm_I";
-const AUTH_URL = "https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=" + FIREBASE_API_KEY;
-const REFRESH_URL = "https://securetoken.googleapis.com/v1/token?key=" + FIREBASE_API_KEY;
+   veritabanı kurallarındaki admin e-postasıyla sınırlıdır.
+   Oturum jetonları yalnızca bellekte, aşağıdaki closure içinde tutulur;
+   sessionStorage/localStorage'a yazılmaz. Böylece aynı origin'de açılan
+   oyun iframe'leri jetonları okuyamaz. Sayfa yenilenince tekrar giriş gerekir. */
+(() => {
+    const FIREBASE_API_KEY = "AIzaSyDHDVveTzDvp18pVtah56H5_5qJKYMEm_I";
+    const AUTH_URL = "https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=" + FIREBASE_API_KEY;
+    const REFRESH_URL = "https://securetoken.googleapis.com/v1/token?key=" + FIREBASE_API_KEY;
+    const UPDATE_URL = "https://identitytoolkit.googleapis.com/v1/accounts:update?key=" + FIREBASE_API_KEY;
 
-let adminToken = "";
-let adminRefreshToken = "";
-let adminTokenExpires = 0;
+    let adminToken = "";
+    let adminRefreshToken = "";
+    let adminTokenExpires = 0;
+    let adminEmail = "";
+    let lastEmail = "";
 
-function saveAdminSession() {
-    try {
-        sessionStorage.setItem("adminToken", adminToken);
-        sessionStorage.setItem("adminRefresh", adminRefreshToken);
-        sessionStorage.setItem("adminExpires", String(adminTokenExpires));
-    } catch (e) {}
-}
-
-function clearAdminSession() {
-    adminToken = "";
-    adminRefreshToken = "";
-    adminTokenExpires = 0;
-    try {
-        sessionStorage.removeItem("adminToken");
-        sessionStorage.removeItem("adminRefresh");
-        sessionStorage.removeItem("adminExpires");
-    } catch (e) {}
-}
-
-try {
-    adminToken = sessionStorage.getItem("adminToken") || "";
-    adminRefreshToken = sessionStorage.getItem("adminRefresh") || "";
-    adminTokenExpires = Number(sessionStorage.getItem("adminExpires") || 0);
-} catch (e) {}
-
-function withAuth(url) {
-    return url + (url.indexOf("?") === -1 ? "?" : "&") + "auth=" + encodeURIComponent(adminToken);
-}
-
-async function ensureAdminToken() {
-    if (adminToken && Date.now() < adminTokenExpires - 60000) return adminToken;
-    if (!adminRefreshToken) throw new Error("Oturum bitti");
-
-    const res = await fetch(REFRESH_URL, {
-        method: "POST",
-        headers: { "Content-Type": "application/x-www-form-urlencoded" },
-        body: "grant_type=refresh_token&refresh_token=" + encodeURIComponent(adminRefreshToken)
-    });
-    const data = await res.json().catch(() => ({}));
-
-    if (!res.ok || !data.id_token) throw new Error("Oturum bitti");
-
-    adminToken = data.id_token;
-    adminRefreshToken = data.refresh_token || adminRefreshToken;
-    adminTokenExpires = Date.now() + Number(data.expires_in || 3600) * 1000;
-    saveAdminSession();
-    return adminToken;
-}
-
-function authErrorText(code) {
-    if (code === "EMAIL_NOT_FOUND" || code === "INVALID_PASSWORD" || code === "INVALID_LOGIN_CREDENTIALS") {
-        return "E-posta veya şifre yanlış.";
+    function clearAdminSession() {
+        adminToken = "";
+        adminRefreshToken = "";
+        adminTokenExpires = 0;
+        adminEmail = "";
     }
-    if (code === "TOO_MANY_ATTEMPTS_TRY_LATER") {
-        return "Çok fazla deneme yapıldı. Biraz bekleyip tekrar dene.";
+
+    function withAuth(url) {
+        return url + (url.indexOf("?") === -1 ? "?" : "&") + "auth=" + encodeURIComponent(adminToken);
     }
-    if (code === "OPERATION_NOT_ALLOWED") {
-        return "Firebase'de e-posta/şifre girişi kapalı.";
+
+    async function ensureAdminToken() {
+        if (adminToken && Date.now() < adminTokenExpires - 60000) return;
+        if (!adminRefreshToken) throw new Error("Oturum bitti");
+
+        const res = await fetch(REFRESH_URL, {
+            method: "POST",
+            headers: { "Content-Type": "application/x-www-form-urlencoded" },
+            body: "grant_type=refresh_token&refresh_token=" + encodeURIComponent(adminRefreshToken)
+        });
+        const data = await res.json().catch(() => ({}));
+
+        if (!res.ok || !data.id_token) throw new Error("Oturum bitti");
+
+        adminToken = data.id_token;
+        adminRefreshToken = data.refresh_token || adminRefreshToken;
+        adminTokenExpires = Date.now() + Number(data.expires_in || 3600) * 1000;
     }
-    if (code === "API_KEY_INVALID" || code === "INVALID_API_KEY") {
-        return "Firebase API anahtarı geçersiz.";
+
+    function authErrorText(code) {
+        if (code === "EMAIL_NOT_FOUND" || code === "INVALID_PASSWORD" || code === "INVALID_LOGIN_CREDENTIALS") {
+            return "E-posta veya şifre yanlış.";
+        }
+        if (code === "TOO_MANY_ATTEMPTS_TRY_LATER") {
+            return "Çok fazla deneme yapıldı. Biraz bekleyip tekrar dene.";
+        }
+        if (code === "OPERATION_NOT_ALLOWED") {
+            return "Firebase'de e-posta/şifre girişi kapalı.";
+        }
+        if (code === "API_KEY_INVALID" || code === "INVALID_API_KEY") {
+            return "Firebase API anahtarı geçersiz.";
+        }
+        return "Giriş yapılamadı. Tekrar dene.";
     }
-    return "Giriş yapılamadı. Tekrar dene.";
-}
 
-function openAdminLogin() {
-    const modal = document.getElementById("adminLogin");
-    const email = document.getElementById("adminEmail");
-    const pass = document.getElementById("adminPass");
+    /* Yetkili istek: jeton yalnızca burada eklenir, dışarıya döndürülmez. */
+    async function authorizedFetch(url, options) {
+        await ensureAdminToken();
+        const res = await fetch(withAuth(url), options);
+        if (res.status === 401 || res.status === 403) {
+            clearAdminSession();
+            throw new Error("Oturum bitti");
+        }
+        return res;
+    }
 
-    try { email.value = sessionStorage.getItem("adminEmail") || ""; } catch (e) {}
-    pass.value = "";
-    pass.type = "password";
-    document.getElementById("adminEye").classList.remove("showing");
-    document.getElementById("adminEye").setAttribute("aria-label", "Şifreyi göster");
-    document.getElementById("adminError").textContent = "";
+    function adminExpired() {
+        clearAdminSession();
+        closeAdminPanel();
+        closeAdminLogin();
+        alert("Admin oturumu sona erdi. Tekrar giriş yap.");
+    }
 
-    modal.classList.add("open");
-    setTimeout(() => (email.value ? pass.focus() : email.focus()), 50);
-}
+    async function login(email, password) {
+        let res, data;
+        try {
+            res = await fetch(AUTH_URL, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ email: email, password: password, returnSecureToken: true })
+            });
+            data = await res.json().catch(() => ({}));
+        } catch (e) {
+            return "Bağlantı kurulamadı. İnterneti kontrol edip tekrar dene.";
+        }
 
-function closeAdminLogin() {
-    document.getElementById("adminLogin").classList.remove("open");
+        if (!res.ok) {
+            return authErrorText((data.error && data.error.message) || "");
+        }
+
+        adminToken = data.idToken || "";
+        adminRefreshToken = data.refreshToken || "";
+        adminTokenExpires = Date.now() + Number(data.expiresIn || 3600) * 1000;
+        adminEmail = email;
+
+        // Yetki kontrolü: /admin düğümünü yalnızca admin okuyabilir.
+        let isAdmin = false;
+        try {
+            const check = await fetch(withAuth(PRESENCE_URL.replace(/\/$/, "") + "/admin.json"));
+            isAdmin = check.ok;
+        } catch (e) {}
+
+        if (!isAdmin) {
+            clearAdminSession();
+            return "Bu hesabın admin yetkisi yok.";
+        }
+        lastEmail = email;
+        return "";
+    }
+
+    async function changePassword(currentPw, newPw) {
+        if (!adminEmail) return "Oturum bilgisi bulunamadı. Panelden çıkıp tekrar giriş yap.";
+
+        let res, data;
+        try {
+            res = await fetch(AUTH_URL, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ email: adminEmail, password: currentPw, returnSecureToken: true })
+            });
+            data = await res.json().catch(() => ({}));
+        } catch (e) {
+            return "Bağlantı kurulamadı. İnterneti kontrol edip tekrar dene.";
+        }
+
+        if (!res.ok) {
+            const code = (data.error && data.error.message) || "";
+            if (code === "EMAIL_NOT_FOUND" || code === "INVALID_PASSWORD" || code === "INVALID_LOGIN_CREDENTIALS") {
+                return "Mevcut şifre yanlış.";
+            }
+            return authErrorText(code);
+        }
+
+        let upd, udata;
+        try {
+            upd = await fetch(UPDATE_URL, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ idToken: data.idToken, password: newPw, returnSecureToken: true })
+            });
+            udata = await upd.json().catch(() => ({}));
+        } catch (e) {
+            return "Bağlantı kurulamadı. İnterneti kontrol edip tekrar dene.";
+        }
+
+        if (!upd.ok) {
+            const code = (udata.error && udata.error.message) || "";
+            if (code === "WEAK_PASSWORD") return "Yeni şifre en az 6 karakter olmalı.";
+            if (code === "TOO_MANY_ATTEMPTS_TRY_LATER") return "Çok fazla deneme yapıldı. Biraz bekleyip tekrar dene.";
+            return "Şifre değiştirilemedi. Tekrar dene.";
+        }
+
+        adminToken = udata.idToken || data.idToken || "";
+        adminRefreshToken = udata.refreshToken || data.refreshToken || adminRefreshToken;
+        adminTokenExpires = Date.now() + Number(udata.expiresIn || data.expiresIn || 3600) * 1000;
+        lastEmail = adminEmail;
+        return "";
+    }
+
+    /* ---- Giriş penceresi ---- */
+    window.openAdminLogin = function () {
+        const modal = document.getElementById("adminLogin");
+        const email = document.getElementById("adminEmail");
+        const pass = document.getElementById("adminPass");
+
+        if (!email.value) email.value = lastEmail;
+        pass.value = "";
+        pass.type = "password";
+        document.getElementById("adminEye").classList.remove("showing");
+        document.getElementById("adminEye").setAttribute("aria-label", "Şifreyi göster");
+        document.getElementById("adminError").textContent = "";
+
+        modal.classList.add("open");
+        setTimeout(() => (email.value ? pass.focus() : email.focus()), 50);
+    };
+
+    window.closeAdminLogin = function () {
+        document.getElementById("adminLogin").classList.remove("open");
+        document.getElementById("adminPass").value = "";
+    };
+
+    window.submitAdminLogin = async function (event) {
+        if (event) event.preventDefault();
+
+        const passEl = document.getElementById("adminPass");
+        const email = document.getElementById("adminEmail").value.trim();
+        const password = passEl.value;
+        const error = document.getElementById("adminError");
+        const button = document.getElementById("adminLoginBtn");
+
+        if (!email || !password) {
+            error.textContent = "E-posta ve şifre gerekli.";
+            return;
+        }
+
+        error.textContent = "";
+        button.disabled = true;
+
+        try {
+            const err = await login(email, password);
+            if (err) {
+                error.textContent = err;
+                passEl.value = "";
+                passEl.focus();
+                return;
+            }
+
+            passEl.value = "";
+            closeAdminLogin();
+            document.getElementById("adminPanel").classList.add("open");
+            loadAdminGames();
+        } catch (e) {
+            error.textContent = "Bağlantı kurulamadı. İnterneti kontrol edip tekrar dene.";
+        } finally {
+            button.disabled = false;
+        }
+    };
+
+    window.adminLogout = function () {
+        clearAdminSession();
+        closeAdminPanel();
+        closeAdminLogin();
+    };
+
+    /* ---- Şifre değiştirme penceresi ---- */
+    function clearPwFields() {
+        ["pwCurrent", "pwNew", "pwNew2"].forEach(id => {
+            const el = document.getElementById(id);
+            if (el) el.value = "";
+        });
+    }
+
+    window.openPwModal = function () {
+        const modal = document.getElementById("pwModal");
+        if (!modal || !adminEmail) return;
+        clearPwFields();
+        document.getElementById("pwError").textContent = "";
+        document.getElementById("pwSend").disabled = false;
+        modal.classList.add("open");
+        setTimeout(() => document.getElementById("pwCurrent").focus(), 50);
+    };
+
+    window.closePwModal = function () {
+        const modal = document.getElementById("pwModal");
+        if (modal) modal.classList.remove("open");
+        clearPwFields();
+    };
+
+    window.submitPasswordChange = async function (event) {
+        if (event) event.preventDefault();
+
+        const currentPw = document.getElementById("pwCurrent").value;
+        const newPw = document.getElementById("pwNew").value;
+        const newPw2 = document.getElementById("pwNew2").value;
+        const error = document.getElementById("pwError");
+        const button = document.getElementById("pwSend");
+
+        if (!currentPw || !newPw) {
+            error.textContent = "Mevcut ve yeni şifre gerekli.";
+            return;
+        }
+        if (newPw.length < 6) {
+            error.textContent = "Yeni şifre en az 6 karakter olmalı.";
+            return;
+        }
+        if (newPw !== newPw2) {
+            error.textContent = "Yeni şifreler aynı değil.";
+            return;
+        }
+        if (newPw === currentPw) {
+            error.textContent = "Yeni şifre mevcut şifreden farklı olmalı.";
+            return;
+        }
+
+        error.textContent = "";
+        button.disabled = true;
+
+        try {
+            const err = await changePassword(currentPw, newPw);
+            if (err) {
+                error.textContent = err;
+                return;
+            }
+            closePwModal();
+            alert("Admin şifresi değiştirildi. Bir sonraki girişte yeni şifreyi kullan.");
+        } catch (e) {
+            error.textContent = "Bağlantı kurulamadı. İnterneti kontrol edip tekrar dene.";
+        } finally {
+            button.disabled = false;
+        }
+    };
+
+    /* ---- Başvuru işlemleri ---- */
+    window.setGameStatus = async function (id, status) {
+        try {
+            let res = await authorizedFetch(GAMES_URL + "/" + id + "/meta/status.json", {
+                method: "PUT",
+                body: JSON.stringify(status)
+            });
+            if (!res.ok) throw new Error("HTTP " + res.status);
+
+            if (status === "approved") {
+                res = await authorizedFetch(GAMES_URL + "/" + id + "/meta/approvedAt.json", {
+                    method: "PUT",
+                    body: JSON.stringify(Date.now())
+                });
+                if (!res.ok) throw new Error("HTTP " + res.status);
+            }
+
+            await loadAdminGames();
+            await refreshCommunityGames();
+        } catch (e) {
+            if (e.message === "Oturum bitti") return adminExpired();
+            alert("İşlem yapılamadı: " + e.message);
+        }
+    };
+
+    window.removeGame = async function (id, name) {
+        if (!confirm('"' + name + '" başvurusu tamamen silinsin mi?')) return;
+
+        try {
+            const res = await authorizedFetch(GAMES_URL + "/" + id + ".json", { method: "DELETE" });
+            if (!res.ok) throw new Error("HTTP " + res.status);
+
+            await loadAdminGames();
+            await refreshCommunityGames();
+        } catch (e) {
+            if (e.message === "Oturum bitti") return adminExpired();
+            alert("Silinemedi: " + e.message);
+        }
+    };
+})();
+
+function closeAdminPanel() {
+    document.getElementById("adminPanel").classList.remove("open");
 }
 
 function toggleAdminPass(event) {
@@ -1392,74 +1669,6 @@ function adminKeydown(event) {
         event.preventDefault();
         submitAdminLogin(event);
     }
-}
-
-async function submitAdminLogin(event) {
-    if (event) event.preventDefault();
-
-    const email = document.getElementById("adminEmail").value.trim();
-    const password = document.getElementById("adminPass").value;
-    const error = document.getElementById("adminError");
-    const button = document.getElementById("adminLoginBtn");
-
-    if (!email || !password) {
-        error.textContent = "E-posta ve şifre gerekli.";
-        return;
-    }
-
-    error.textContent = "";
-    button.disabled = true;
-
-    try {
-        const res = await fetch(AUTH_URL, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ email: email, password: password, returnSecureToken: true })
-        });
-        const data = await res.json().catch(() => ({}));
-
-        if (!res.ok) {
-            error.textContent = authErrorText((data.error && data.error.message) || "");
-            document.getElementById("adminPass").select();
-            return;
-        }
-
-        adminToken = data.idToken || "";
-        adminRefreshToken = data.refreshToken || "";
-        adminTokenExpires = Date.now() + Number(data.expiresIn || 3600) * 1000;
-        saveAdminSession();
-        try { sessionStorage.setItem("adminEmail", email); } catch (e) {}
-
-        // Yetki kontrolü: /admin düğümünü yalnızca admin okuyabilir.
-        let isAdmin = false;
-        try {
-            const check = await fetch(withAuth(PRESENCE_URL.replace(/\/$/, "") + "/admin.json"));
-            isAdmin = check.ok;
-        } catch (e) {}
-
-        if (!isAdmin) {
-            clearAdminSession();
-            error.textContent = "Bu hesabın admin yetkisi yok.";
-            return;
-        }
-
-        closeAdminLogin();
-        document.getElementById("adminPanel").classList.add("open");
-        loadAdminGames();
-    } catch (e) {
-        error.textContent = "Bağlantı kurulamadı. İnterneti kontrol edip tekrar dene.";
-    } finally {
-        button.disabled = false;
-    }
-}
-
-function adminLogout() {
-    clearAdminSession();
-    closeAdminPanel();
-}
-
-function closeAdminPanel() {
-    document.getElementById("adminPanel").classList.remove("open");
 }
 
 /* ---- Yenilikler penceresi ---- */
@@ -1505,6 +1714,8 @@ document.addEventListener("keydown", e => {
         closeSubmit();
     } else if (document.getElementById("gameModal").classList.contains("open")) {
         closeGame();
+    } else if (document.getElementById("pwModal").classList.contains("open")) {
+        closePwModal();
     } else if (document.getElementById("adminPanel").classList.contains("open")) {
         closeAdminPanel();
     } else if (document.getElementById("adminLogin").classList.contains("open")) {
@@ -1987,56 +2198,6 @@ function adminGameRow(id, meta) {
 
     row.append(thumb, info, status, acts);
     return row;
-}
-
-async function setGameStatus(id, status) {
-    try {
-        await ensureAdminToken();
-
-        const res = await fetch(withAuth(GAMES_URL + "/" + id + "/meta/status.json"), {
-            method: "PUT",
-            body: JSON.stringify(status)
-        });
-        if (res.status === 401 || res.status === 403) return adminExpired();
-        if (!res.ok) throw new Error("HTTP " + res.status);
-
-        if (status === "approved") {
-            await fetch(withAuth(GAMES_URL + "/" + id + "/meta/approvedAt.json"), {
-                method: "PUT",
-                body: JSON.stringify(Date.now())
-            });
-        }
-
-        await loadAdminGames();
-        await refreshCommunityGames();
-    } catch (e) {
-        if (e.message === "Oturum bitti") return adminExpired();
-        alert("İşlem yapılamadı: " + e.message);
-    }
-}
-
-async function removeGame(id, name) {
-    if (!confirm('"' + name + '" başvurusu tamamen silinsin mi?')) return;
-
-    try {
-        await ensureAdminToken();
-
-        const res = await fetch(withAuth(GAMES_URL + "/" + id + ".json"), { method: "DELETE" });
-        if (res.status === 401 || res.status === 403) return adminExpired();
-        if (!res.ok) throw new Error("HTTP " + res.status);
-
-        await loadAdminGames();
-        await refreshCommunityGames();
-    } catch (e) {
-        if (e.message === "Oturum bitti") return adminExpired();
-        alert("Silinemedi: " + e.message);
-    }
-}
-
-function adminExpired() {
-    clearAdminSession();
-    closeAdminPanel();
-    alert("Admin oturumu sona erdi. Tekrar giriş yap.");
 }
 
 loadSubmittedGames();
