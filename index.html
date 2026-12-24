@@ -733,8 +733,76 @@ footer {
 .b-view:hover { background: #34354c; }
 .b-del { background: #3a2a2f; color: #ff9a9a; }
 .b-del:hover { background: #4a343b; }
+.b-edit { background: #3a3466; color: #e6e0ff; }
+.b-edit:hover { background: #4a4480; }
 
-
+/* ---- Admin: oyun düzenleme ---- */
+#adminEditModal { z-index: 1300; }
+.admin-edit-card {
+    width: 100%;
+    max-width: 540px;
+    max-height: 90vh;
+    overflow: auto;
+}
+.admin-edit-card h2 { margin-bottom: 4px; }
+.admin-edit-card > p { margin-bottom: 14px; }
+.edit-row { margin-bottom: 12px; }
+.edit-row > label {
+    display: block;
+    color: #b9b3d6;
+    font-size: 12.5px;
+    font-weight: 700;
+    margin-bottom: 5px;
+}
+.edit-row input[type="text"],
+.edit-row select,
+.edit-row textarea {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 11px 12px;
+    background: #10111b;
+    border: 1px solid #44415f;
+    border-radius: 9px;
+    color: white;
+    font-size: 14px;
+    font-family: inherit;
+    outline: none;
+}
+.edit-row input[type="text"]:focus,
+.edit-row select:focus,
+.edit-row textarea:focus { border-color: #f5c542; }
+.edit-row textarea { min-height: 74px; resize: vertical; }
+.edit-row input[type="file"] { width: 100%; font-size: 12.5px; color: #d8d7e6; }
+.edit-row .file-hint { margin-top: 5px; }
+.edit-thumb-row { display: flex; gap: 12px; align-items: flex-start; flex-wrap: wrap; }
+.edit-thumb {
+    width: 84px;
+    height: 84px;
+    border-radius: 10px;
+    overflow: hidden;
+    flex: 0 0 auto;
+    background: linear-gradient(135deg, #3b2e7a, #1b1d2d);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #aaaabd;
+    font-size: 11px;
+    text-align: center;
+}
+.edit-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.edit-thumb-actions { flex: 1; min-width: 180px; }
+.edit-thumb-actions .edit-thumb-clear {
+    margin-top: 6px;
+    background: #292b40;
+    color: #d8d7e6;
+    border: 0;
+    border-radius: 8px;
+    padding: 7px 10px;
+    font-size: 12px;
+    cursor: pointer;
+}
+.edit-thumb-actions .edit-thumb-clear:hover { background: #34354c; }
+.admin-edit-card .admin-actions { margin-top: 6px; }
 
 /* ---- Doğum günü etkinliği sayacı ---- */
 .event-bar {
@@ -1059,6 +1127,65 @@ footer {
             </div>
         </div>
         <div id="adminGames"><p class="admin-empty">Yükleniyor...</p></div>
+    </div>
+</div>
+
+<div class="admin-modal" id="adminEditModal" role="dialog" aria-modal="true" aria-labelledby="adminEditTitle">
+    <div class="admin-card admin-edit-card">
+        <h2 id="adminEditTitle">Oyunu Düzenle</h2>
+        <p id="adminEditSub">Oyunun bilgilerini, kapağını ve dosyasını güncelle.</p>
+
+        <form id="adminEditForm" onsubmit="saveGameEdit(event)">
+            <div class="edit-row">
+                <label for="editName">Oyun adı *</label>
+                <input type="text" id="editName" maxlength="40" required>
+            </div>
+
+            <div class="edit-row">
+                <label for="editAuthor">Yapımcı / takma ad</label>
+                <input type="text" id="editAuthor" maxlength="24" placeholder="Anonim">
+            </div>
+
+            <div class="edit-row">
+                <label for="editCat">Kategori</label>
+                <select id="editCat">
+                    <option value="rhythm">Ritim</option>
+                    <option value="shooter">Nişancı</option>
+                    <option value="arena">Arena</option>
+                    <option value="sports">Spor</option>
+                    <option value="other">Diğer</option>
+                </select>
+            </div>
+
+            <div class="edit-row">
+                <label for="editDesc">Kısa açıklama *</label>
+                <textarea id="editDesc" maxlength="160" required></textarea>
+            </div>
+
+            <div class="edit-row">
+                <label for="editThumb">Kapak görseli</label>
+                <div class="edit-thumb-row">
+                    <div class="edit-thumb" id="editThumbPreview"><span>Yok</span></div>
+                    <div class="edit-thumb-actions">
+                        <input type="file" id="editThumb" accept="image/*" onchange="checkEditThumb()">
+                        <button type="button" class="edit-thumb-clear" onclick="clearEditThumb()">Görseli kaldır</button>
+                        <div class="file-hint" id="editThumbHint">PNG/JPG, en fazla 400 KB. Boş bırakılırsa mevcut kapak korunur.</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="edit-row">
+                <label for="editFile">Oyun dosyası (değiştirmek için seç)</label>
+                <input type="file" id="editFile" accept=".html,.htm,.swf,.zip,text/html,application/x-shockwave-flash,application/zip,application/x-zip-compressed" onchange="checkEditFile()">
+                <div class="file-hint" id="editFileHint"></div>
+            </div>
+
+            <div class="admin-error" id="editError"></div>
+            <div class="admin-actions">
+                <button type="button" class="admin-cancel" onclick="closeEditGame()">İptal</button>
+                <button type="submit" class="admin-ok" id="editSaveBtn">Kaydet</button>
+            </div>
+        </form>
     </div>
 </div>
 
@@ -1711,6 +1838,12 @@ function closeGame() {
         view.onclick = () => previewSubmission(id, meta.name || "Önizleme");
         acts.appendChild(view);
 
+        const edit = document.createElement("button");
+        edit.className = "b-edit";
+        edit.textContent = "Düzenle";
+        edit.onclick = () => window.openEditGame(id);
+        acts.appendChild(edit);
+
         if (!approved || !isPublic) {
             const ok = document.createElement("button");
             ok.className = "b-ok";
@@ -1912,6 +2045,353 @@ function closeGame() {
             alert("Silinemedi: " + e.message);
         }
     };
+
+    /* ---- Admin: oyun düzenleme ----
+       Düzenlenen kayıt /submissions altında güncellenir; oyun yayındaysa
+       /public kopyası da aynı bilgiler ve dosyayla yeniden yazılır. */
+    let editingId = "";
+    let editingIsPublic = false;
+    let editingMeta = null;
+    let editThumbData; // undefined: mevcut kapak korunur, "": kapak kaldırılır, string: yeni kapak
+
+    function editFileSummary(meta) {
+        const kind = meta.kind === "flash" ? "Flash" : "HTML5";
+        const format = meta.format === "zip" ? "ZIP paketi" : "tek dosya";
+        return kind + " • " + format + " • " + mbText(meta.size);
+    }
+
+    function setEditThumbPreview(thumb) {
+        const box = document.getElementById("editThumbPreview");
+        if (!box) return;
+        box.innerHTML = "";
+        if (thumb && /^data:image\//.test(thumb)) {
+            const img = document.createElement("img");
+            img.src = thumb;
+            img.alt = "Kapak";
+            box.appendChild(img);
+        } else {
+            const span = document.createElement("span");
+            span.textContent = "Yok";
+            box.appendChild(span);
+        }
+    }
+
+    window.openEditGame = async function (id) {
+        if (!GAME_ID_RE.test(id)) return;
+
+        try {
+            const meta = await adminGetJson(GAMES_URL + "/" + id + "/meta.json");
+            if (!meta) throw new Error("oyun bulunamadı");
+
+            let isPublic = false;
+            try {
+                isPublic = (await listPublicIds()).indexOf(id) !== -1;
+            } catch (e) {
+                if (e.message === "Oturum bitti") throw e;
+            }
+
+            editingId = id;
+            editingIsPublic = isPublic;
+            editingMeta = meta;
+            editThumbData = undefined;
+
+            document.getElementById("adminEditSub").textContent = isPublic
+                ? "Yayındaki oyunun bilgileri, kapağı ve dosyası değiştirilebilir; kaydedince site de güncellenir."
+                : "Başvurunun bilgileri, kapağı ve dosyası değiştirilebilir.";
+
+            document.getElementById("editName").value = meta.name || "";
+            document.getElementById("editAuthor").value = meta.author || "";
+            const category = ["rhythm", "shooter", "arena", "sports", "other"].indexOf(meta.category) !== -1 ? meta.category : "other";
+            document.getElementById("editCat").value = category;
+            document.getElementById("editDesc").value = meta.desc || "";
+
+            setEditThumbPreview(meta.thumb || "");
+            document.getElementById("editThumb").value = "";
+            const thumbHint = document.getElementById("editThumbHint");
+            thumbHint.className = "file-hint";
+            thumbHint.textContent = "PNG/JPG, en fazla 400 KB. Boş bırakılırsa mevcut kapak korunur.";
+
+            document.getElementById("editFile").value = "";
+            const fileHint = document.getElementById("editFileHint");
+            fileHint.className = "file-hint";
+            fileHint.textContent = "Mevcut dosya korunacak: " + editFileSummary(meta);
+
+            document.getElementById("editError").textContent = "";
+            const saveBtn = document.getElementById("editSaveBtn");
+            saveBtn.disabled = false;
+            saveBtn.textContent = "Kaydet";
+            document.getElementById("adminEditModal").classList.add("open");
+        } catch (e) {
+            if (e.message === "Oturum bitti") return adminExpired();
+            alert("Düzenleme açılamadı: " + e.message);
+        }
+    };
+
+    window.closeEditGame = function () {
+        const modal = document.getElementById("adminEditModal");
+        if (modal) modal.classList.remove("open");
+        editingId = "";
+        editingIsPublic = false;
+        editingMeta = null;
+        editThumbData = undefined;
+    };
+
+    window.checkEditThumb = function () {
+        const input = document.getElementById("editThumb");
+        const hint = document.getElementById("editThumbHint");
+        const file = input.files && input.files[0];
+        hint.className = "file-hint";
+
+        if (!file) {
+            hint.textContent = "PNG/JPG, en fazla 400 KB. Boş bırakılırsa mevcut kapak korunur.";
+            return;
+        }
+        if (!/^image\//.test(file.type)) {
+            hint.className = "file-hint bad";
+            hint.textContent = "Sadece resim dosyası seç.";
+            input.value = "";
+            return;
+        }
+        if (file.size > MAX_THUMB_BYTES) {
+            hint.className = "file-hint bad";
+            hint.textContent = "Görsel çok büyük (" + mbText(file.size) + "). En fazla 400 KB.";
+            input.value = "";
+            return;
+        }
+
+        const id = editingId;
+        const reader = new FileReader();
+        reader.onload = () => {
+            if (editingId !== id || !id) return;
+            editThumbData = String(reader.result || "");
+            setEditThumbPreview(editThumbData);
+            hint.className = "file-hint";
+            hint.textContent = file.name + " • " + mbText(file.size) + " • hazır (kaydedince değişir)";
+        };
+        reader.onerror = () => {
+            hint.className = "file-hint bad";
+            hint.textContent = "Görsel okunamadı. Tekrar dene.";
+        };
+        reader.readAsDataURL(file);
+    };
+
+    window.clearEditThumb = function () {
+        if (!editingId) return;
+        editThumbData = "";
+        document.getElementById("editThumb").value = "";
+        setEditThumbPreview("");
+        const hint = document.getElementById("editThumbHint");
+        hint.className = "file-hint";
+        hint.textContent = "Kapak kaldırılacak (otomatik kapak kullanılır).";
+    };
+
+    window.checkEditFile = function () {
+        const input = document.getElementById("editFile");
+        const hint = document.getElementById("editFileHint");
+        const file = input.files && input.files[0];
+        hint.className = "file-hint";
+
+        if (!file) {
+            hint.textContent = "Mevcut dosya korunacak" + (editingMeta ? ": " + editFileSummary(editingMeta) : ".");
+            return false;
+        }
+        if (!/\.(html?|swf|zip)$/i.test(file.name)) {
+            hint.className = "file-hint bad";
+            hint.textContent = "Sadece .html, .swf veya .zip dosyası seçilebilir.";
+            input.value = "";
+            return false;
+        }
+        if (/\.zip$/i.test(file.name)) {
+            const maxZip = (window.OyunhanePlayer && OyunhanePlayer.MAX_ZIP_BYTES) || (40 * 1024 * 1024);
+            if (file.size > maxZip) {
+                hint.className = "file-hint bad";
+                hint.textContent = "ZIP çok büyük (" + mbText(file.size) + "). En fazla " + (maxZip / 1024 / 1024) + " MB kabul edilir.";
+                input.value = "";
+                return false;
+            }
+            hint.textContent = file.name + " • " + mbText(file.size) + " • ZIP paketi (kaydederken doğrulanacak)";
+            return true;
+        }
+        if (/\.swf$/i.test(file.name)) {
+            if (Math.ceil(file.size / 3) * 4 + 8000 > DB_MAX_STRING_BYTES) {
+                hint.className = "file-hint bad";
+                hint.textContent = "SWF çok büyük (" + mbText(file.size) + "). En fazla ~7,5 MB kabul edilir.";
+                input.value = "";
+                return false;
+            }
+            hint.textContent = file.name + " • " + mbText(file.size) + " • Flash (kaydederken doğrulanacak)";
+            return true;
+        }
+        if (file.size > DB_MAX_STRING_BYTES) {
+            hint.className = "file-hint bad";
+            hint.textContent = "HTML çok büyük (" + mbText(file.size) + "). En fazla ~10 MB kabul edilir.";
+            input.value = "";
+            return false;
+        }
+        hint.textContent = file.name + " • " + mbText(file.size) + " • HTML (kaydederken doğrulanacak)";
+        return true;
+    };
+
+    window.saveGameEdit = async function (event) {
+        if (event) event.preventDefault();
+
+        const id = editingId;
+        if (!GAME_ID_RE.test(id)) return;
+
+        const error = document.getElementById("editError");
+        const button = document.getElementById("editSaveBtn");
+        const name = document.getElementById("editName").value.trim();
+        const author = document.getElementById("editAuthor").value.trim() || "Anonim";
+        const desc = document.getElementById("editDesc").value.trim();
+        const rawCategory = document.getElementById("editCat").value;
+        const category = ["rhythm", "shooter", "arena", "sports", "other"].indexOf(rawCategory) !== -1 ? rawCategory : "other";
+        const newFile = document.getElementById("editFile").files && document.getElementById("editFile").files[0];
+
+        error.textContent = "";
+        if (name.length < 2) {
+            error.textContent = "Oyun adı en az 2 karakter olmalı.";
+            return;
+        }
+        if (desc.length < 10) {
+            error.textContent = "Açıklama en az 10 karakter olmalı.";
+            return;
+        }
+        if (newFile && !window.checkEditFile()) {
+            error.textContent = "Seçilen dosya uygun değil.";
+            return;
+        }
+
+        button.disabled = true;
+        button.textContent = "Kaydediliyor...";
+
+        try {
+            const old = await adminGetJson(GAMES_URL + "/" + id + ".json");
+            if (!old || !old.meta) throw new Error("başvuru verisi bulunamadı");
+
+            const meta = Object.assign({}, old.meta, {
+                name: name.slice(0, 40),
+                author: author.slice(0, 24),
+                desc: desc.slice(0, 160),
+                category: category,
+                thumb: editThumbData === undefined
+                    ? (typeof old.meta.thumb === "string" ? old.meta.thumb : "")
+                    : editThumbData
+            });
+
+            const updated = { meta: meta };
+            const hasNewFile = !!newFile;
+
+            if (!hasNewFile) {
+                const isZip = old.meta.format === "zip" || !!(old.files && typeof old.files === "object");
+                if (isZip) {
+                    if (!old.files || typeof old.files !== "object" || !Object.keys(old.files).length) {
+                        throw new Error("mevcut ZIP verisi eksik");
+                    }
+                    updated.files = old.files;
+                    meta.format = "zip";
+                    meta.kind = old.meta.kind === "flash" ? "flash" : "html";
+                } else {
+                    if (typeof old.html !== "string" || old.html.length < 20) {
+                        throw new Error("mevcut oyun dosyası eksik");
+                    }
+                    updated.html = old.html;
+                    meta.format = "single";
+                    meta.kind = old.meta.kind === "flash" ? "flash" : "html";
+                    if (meta.kind === "flash") {
+                        updated.html = updated.html.replace(/<title>[^<]*<\/title>/i, "<title>" + escapeHtmlText(meta.name) + "</title>");
+                    }
+                }
+                if (!(typeof old.meta.size === "number" && old.meta.size > 0)) {
+                    meta.size = isZip ? 1 : Math.max(1, String(updated.html || "").length);
+                }
+            } else if (/\.zip$/i.test(newFile.name)) {
+                const Player = window.OyunhanePlayer;
+                if (!Player) throw new Error("oyun paketi oynatıcısı yüklenemedi");
+                const zipBytes = new Uint8Array(await newFile.arrayBuffer());
+                const pkg = await Player.analyzeZipPackage(zipBytes);
+                const chunks = Player.bytesToBase64Chunks(zipBytes);
+                const files = {};
+                for (let i = 0; i < chunks.length; i++) files[String(i)] = chunks[i];
+                updated.files = files;
+                meta.kind = pkg.kind === "flash" ? "flash" : "html";
+                meta.format = "zip";
+                meta.size = newFile.size;
+            } else if (/\.swf$/i.test(newFile.name)) {
+                if (!(await swfFileOk(newFile))) throw new Error("geçerli bir .swf dosyası değil");
+                if (Math.ceil(newFile.size / 3) * 4 + 8000 > DB_MAX_STRING_BYTES) {
+                    throw new Error("SWF dosyası Firebase sınırını aşıyor (en fazla ~7,5 MB)");
+                }
+                const dataUrl = await readFileAsDataUrl(newFile);
+                const comma = dataUrl.indexOf(",");
+                if (comma < 0) throw new Error("dosya okunamadı");
+                updated.html = buildFlashHtml(dataUrl.slice(comma + 1), meta.name);
+                if (updated.html.length > DB_MAX_STRING_BYTES) {
+                    throw new Error("dosya Firebase sınırını aşıyor (tek dosya en fazla ~10 MB)");
+                }
+                meta.kind = "flash";
+                meta.format = "single";
+                meta.size = newFile.size;
+            } else {
+                if (newFile.size > DB_MAX_STRING_BYTES) {
+                    throw new Error("HTML dosyası Firebase sınırını aşıyor (tek dosya en fazla ~10 MB)");
+                }
+                const html = await newFile.text();
+                if (!/<[a-z!]/i.test(html)) throw new Error("geçerli bir HTML dosyası değil");
+                updated.html = html;
+                meta.kind = "html";
+                meta.format = "single";
+                meta.size = newFile.size;
+            }
+
+            const wasPublic = editingIsPublic;
+
+            let res = await authorizedFetch(GAMES_URL + "/" + id + ".json", {
+                method: "PUT",
+                body: JSON.stringify(updated)
+            });
+            if (!res.ok) throw new Error("HTTP " + res.status);
+
+            if (wasPublic) {
+                const isZipNow = meta.format === "zip";
+                const approvedAt = (typeof old.meta.approvedAt === "number" && old.meta.approvedAt > 0)
+                    ? old.meta.approvedAt : Date.now();
+                const published = {
+                    meta: publicMetaFrom(meta, isZipNow ? "" : updated.html, approvedAt)
+                };
+                if (isZipNow) published.files = updated.files;
+                else published.html = updated.html;
+
+                res = await authorizedFetch(PUBLIC_URL + "/" + id + ".json", {
+                    method: "PUT",
+                    body: JSON.stringify(published)
+                });
+                if (!res.ok) throw new Error("HTTP " + res.status);
+            }
+
+            window.closeEditGame();
+            await window.loadAdminGames();
+            await refreshCommunityGames();
+            alert(wasPublic ? "Oyun ve yayındaki kopyası güncellendi." : "Oyun bilgileri güncellendi.");
+        } catch (e) {
+            if (e.message === "Oturum bitti") {
+                window.closeEditGame();
+                return adminExpired();
+            }
+            error.textContent = "Kaydedilemedi: " + e.message;
+        } finally {
+            if (document.getElementById("editSaveBtn")) {
+                document.getElementById("editSaveBtn").disabled = false;
+                document.getElementById("editSaveBtn").textContent = "Kaydet";
+            }
+        }
+    };
+
+    const editModalEl = document.getElementById("adminEditModal");
+    if (editModalEl) {
+        editModalEl.addEventListener("click", e => {
+            if (e.target === editModalEl) window.closeEditGame();
+        });
+    }
 })();
 
 function closeAdminPanel() {
@@ -1973,7 +2453,9 @@ document.addEventListener("keydown", e => {
 
     const newsModal = document.getElementById("newsModal");
     const giftModal = document.getElementById("giftModal");
-    if (giftModal && giftModal.classList.contains("open")) {
+    if (document.getElementById("adminEditModal") && document.getElementById("adminEditModal").classList.contains("open")) {
+        closeEditGame();
+    } else if (giftModal && giftModal.classList.contains("open")) {
         closeGiftVideo();
     } else if (newsModal && newsModal.classList.contains("open")) {
         closeNews();
