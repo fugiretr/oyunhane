@@ -2047,7 +2047,9 @@ const MAX_THUMB_BYTES = 400 * 1024;
 // Firebase Realtime Database tek metin değeri sınırı (~10 MB). Daha büyük dosyalar için
 // Firebase Storage gerekir; bu yüzden burada sadece sunucunun fiili sınırı kontrol edilir.
 const DB_MAX_STRING_BYTES = 10000000;
+const FLASH_RUFFLE_LOCAL = "player/ruffle/ruffle.js";
 const FLASH_RUFFLE_CDNS = [
+    FLASH_RUFFLE_LOCAL,
     "https://cdn.jsdelivr.net/npm/@ruffle-rs/ruffle@0.8.0/ruffle.js",
     "https://unpkg.com/@ruffle-rs/ruffle@0.8.0/ruffle.js"
 ];
@@ -2480,6 +2482,15 @@ function prepareCommunityFrame(title) {
 
 function showCommunityHtml(html) {
     if (typeof html !== "string" || html.length < 20) throw new Error("boş");
+
+    // Eski tekil Flash kayıtları Ruffle'ı CDN'den isteyen sabit sarmalayıcılar içerir.
+    // MEB gibi CDN erişimi kapalı ağlarda da açılmaları için Ruffle'ı kendi alan adımıza yönlendir.
+    if (html.indexOf("@ruffle-rs/ruffle@") !== -1) {
+        var localRuffle = new URL(FLASH_RUFFLE_LOCAL, location.href).href;
+        html = html
+            .replace(/https:\/\/cdn\.jsdelivr\.net\/npm\/@ruffle-rs\/ruffle@[^/"']+\/ruffle\.js/g, localRuffle)
+            .replace(/https:\/\/unpkg\.com\/@ruffle-rs\/ruffle@[^/"']+\/ruffle\.js/g, localRuffle);
+    }
 
     const frame = document.getElementById("gameFrame");
     // Kullanıcı oyunu ayrı (opaque) origin'de, kısıtlı izinlerle çalışır.
