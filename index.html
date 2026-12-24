@@ -904,12 +904,13 @@ footer {
 <div class="submit-modal" id="submitModal">
     <div class="submit-card" role="dialog" aria-modal="true" aria-labelledby="submitTitle">
         <h2 id="submitTitle">Oyununu Ekle</h2>
-        <p class="submit-sub">HTML5 veya Flash (.swf) oyununu gönder, doğrulandıktan sonra sitede yayınlansın.</p>
+        <p class="submit-sub">HTML5 veya Flash oyununu tek dosya ya da ZIP paketi olarak gönder; doğrulandıktan sonra sitede yayınlansın.</p>
 
         <div class="submit-note">
             ⚠️ Başvurun <b>yetkililer tarafından doğrulandığında</b> siteye eklenir.
             Onaylanan oyunlar "Topluluk" etiketiyle listelenir. Flash oyunlar Ruffle ile oynatılır.
-            Çalışmayan veya uygunsuz oyunlar eklenmez.
+            Çok dosyalı oyunlar (HTML5/Flash) <b>.zip</b> olarak yüklenir; kökte <b>index.html</b> ya da <b>game.swf</b> bulunmalıdır.
+            <b>.exe/.bat/.dll</b> gibi çalıştırılabilir dosyalar kabul edilmez. Çalışmayan veya uygunsuz oyunlar eklenmez.
         </div>
 
         <form id="submitForm" onsubmit="sendGame(event)">
@@ -940,9 +941,9 @@ footer {
             </div>
 
             <div class="submit-row">
-                <label for="sgFile">Oyun dosyası (.html veya .swf) *</label>
-                <input type="file" id="sgFile" accept=".html,.htm,.swf,text/html,application/x-shockwave-flash" required onchange="checkGameFile()">
-                <div class="file-hint" id="sgFileHint">Tek dosya: .html veya .swf. Flash oyunlar Ruffle ile oynatılır. Resim/ses dosyanın içine gömülü olmalı.</div>
+                <label for="sgFile">Oyun dosyası (.html, .swf veya .zip) *</label>
+                <input type="file" id="sgFile" accept=".html,.htm,.swf,.zip,text/html,application/x-shockwave-flash,application/zip,application/x-zip-compressed" required onchange="checkGameFile()">
+                <div class="file-hint" id="sgFileHint">Tek dosya: .html veya .swf. Çok dosyalı HTML5/Flash oyunlar için .zip (kökünde index.html ya da .swf). .exe/.bat kabul edilmez.</div>
             </div>
 
             <div class="submit-row">
@@ -1050,6 +1051,7 @@ footer {
     </div>
 </div>
 
+<script src="player/fs.js"></script>
 <script>
 let selectedCategory = "all";
 
@@ -1294,6 +1296,7 @@ function openGame(url, title) {
 
 function closeGame() {
     const frame = document.getElementById("gameFrame");
+    communityLoadToken++;
     frame.removeAttribute("srcdoc");
     frame.removeAttribute("sandbox");
     frame.src = "about:blank";
@@ -1630,7 +1633,8 @@ function closeGame() {
             desc: String(meta.desc || "").slice(0, 160),
             category: category,
             kind: meta.kind === "flash" ? "flash" : "html",
-            size: typeof meta.size === "number" && meta.size > 0 ? meta.size : html.length,
+            format: meta.format === "zip" ? "zip" : "single",
+            size: typeof meta.size === "number" && meta.size > 0 ? meta.size : Math.max(1, String(html || "").length),
             thumb: typeof meta.thumb === "string" ? meta.thumb.slice(0, 800000) : "",
             createdAt: typeof meta.createdAt === "number" && meta.createdAt > 0 ? meta.createdAt : Date.now(),
             status: "approved",
@@ -1639,13 +1643,13 @@ function closeGame() {
     }
 
     async function previewSubmission(id, title) {
-        prepareCommunityFrame(title);
+        const token = prepareCommunityFrame(title);
         try {
-            const res = await authorizedFetch(GAMES_URL + "/" + id + "/html.json");
-            if (!res.ok) throw new Error("HTTP " + res.status);
-            showCommunityHtml(await res.json());
+            const sub = await adminGetJson(GAMES_URL + "/" + id + ".json");
+            if (token !== communityLoadToken) return;
+            await showCommunityGame(token, id, sub);
         } catch (e) {
-            showCommunityError();
+            if (token === communityLoadToken) showCommunityError();
             if (e.message === "Oturum bitti") adminExpired();
         }
     }
@@ -1670,7 +1674,8 @@ function closeGame() {
         const title = document.createElement("b");
         title.textContent = meta.name || "Oyun";
         const line1 = document.createElement("span");
-        line1.textContent = (meta.author || "Anonim") + " • " + mbText(meta.size) + " • " + (meta.category || "other") + (meta.kind === "flash" ? " • Flash" : "");
+        line1.textContent = (meta.author || "Anonim") + " • " + mbText(meta.size) + " • " + (meta.category || "other") +
+            (meta.kind === "flash" ? " • Flash" : "") + (meta.format === "zip" ? " • ZIP" : "");
         const line2 = document.createElement("span");
         line2.textContent = meta.desc || "";
         info.append(title, line1, line2);
@@ -1781,15 +1786,26 @@ function closeGame() {
     };
 
     async function publishSubmission(id, sub) {
-        if (!sub || !sub.meta || typeof sub.html !== "string" || sub.html.length < 20) {
+        const isZip = !!(sub && sub.meta && (sub.meta.format === "zip" || (sub.files && typeof sub.files === "object")));
+        if (!sub || !sub.meta) {
             throw new Error("Başvuru verisi eksik");
         }
 
         const approvedAt = Date.now();
         const published = {
-            meta: publicMetaFrom(sub.meta, sub.html, approvedAt),
-            html: sub.html
+            meta: publicMetaFrom(sub.meta, isZip ? "" : sub.html, approvedAt)
         };
+
+        if (isZip) {
+            const chunkKeys = sub.files && typeof sub.files === "object" ? Object.keys(sub.files) : [];
+            if (!chunkKeys.length) throw new Error("Başvuru verisi eksik (ZIP parçaları yok)");
+            published.files = sub.files;
+        } else {
+            if (typeof sub.html !== "string" || sub.html.length < 20) {
+                throw new Error("Başvuru verisi eksik");
+            }
+            published.html = sub.html;
+        }
 
         let res = await authorizedFetch(PUBLIC_URL + "/" + id + ".json", {
             method: "PUT",
@@ -2024,11 +2040,13 @@ const FLASH_RUFFLE_CDNS = [
     "https://cdn.jsdelivr.net/npm/@ruffle-rs/ruffle@0.8.0/ruffle.js",
     "https://unpkg.com/@ruffle-rs/ruffle@0.8.0/ruffle.js"
 ];
-const FILE_HINT = "Tek dosya: .html veya .swf. Flash oyunlar Ruffle ile oynatılır. Resim/ses dosyanın içine gömülü olmalı.";
+const FILE_HINT = "Tek dosya: .html veya .swf. Çok dosyalı HTML5/Flash oyunlar için .zip (kökünde index.html ya da .swf). .exe/.bat kabul edilmez.";
 const THUMB_HINT = "PNG/JPG, en fazla 400 KB. Boş bırakırsan otomatik kapak kullanılır.";
+const COMMUNITY_SANDBOX = "allow-scripts allow-pointer-lock allow-forms allow-modals allow-popups";
 
 let sgThumb = "";
 let communityGames = {};
+let communityLoadToken = 0;
 
 function mbText(bytes) {
     const n = (bytes || 0) / (1024 * 1024);
@@ -2135,10 +2153,20 @@ function checkGameFile() {
         hint.textContent = FILE_HINT;
         return false;
     }
-    if (!/\.(html?|swf)$/i.test(file.name)) {
+    if (!/\.(html?|swf|zip)$/i.test(file.name)) {
         hint.className = "file-hint bad";
-        hint.textContent = "Sadece .html veya .swf dosyası kabul edilir.";
+        hint.textContent = "Sadece .html, .swf veya .zip dosyası kabul edilir.";
         return false;
+    }
+    if (/\.zip$/i.test(file.name)) {
+        const maxZip = (window.OyunhanePlayer && OyunhanePlayer.MAX_ZIP_BYTES) || (40 * 1024 * 1024);
+        if (file.size > maxZip) {
+            hint.className = "file-hint bad";
+            hint.textContent = "ZIP çok büyük (" + mbText(file.size) + "). En fazla " + (maxZip / 1024 / 1024) + " MB kabul edilir.";
+            return false;
+        }
+        hint.textContent = file.name + " • " + mbText(file.size) + " • ZIP paketi (gönderirken doğrulanacak)";
+        return true;
     }
 
     hint.textContent = file.name + " • " + mbText(file.size) + (/\.swf$/i.test(file.name) ? " • Flash (Ruffle)" : "");
@@ -2215,6 +2243,7 @@ async function sendGame(event) {
     status.textContent = "Gönderiliyor...";
 
     try {
+        const isZip = /\.zip$/i.test(file.name);
         const isFlash = /\.swf$/i.test(file.name);
         const id = "g" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 
@@ -2227,12 +2256,30 @@ async function sendGame(event) {
             thumb: sgThumb || "",
             createdAt: Date.now(),
             status: "pending",
-            kind: isFlash ? "flash" : "html"
+            kind: isFlash ? "flash" : "html",
+            format: isZip ? "zip" : "single"
         };
 
         let html;
+        let files;
 
-        if (isFlash) {
+        if (isZip) {
+            const Player = window.OyunhanePlayer;
+            if (!Player) throw new Error("oyun paketi oynatıcısı yüklenemedi");
+            if (file.size > Player.MAX_ZIP_BYTES) {
+                throw new Error("ZIP çok büyük (en fazla " + (Player.MAX_ZIP_BYTES / 1024 / 1024) + " MB)");
+            }
+            const zipBytes = new Uint8Array(await file.arrayBuffer());
+            const pkg = await Player.analyzeZipPackage(zipBytes);
+            meta.kind = pkg.kind;
+
+            const chunks = Player.bytesToBase64Chunks(zipBytes);
+            files = {};
+            for (let i = 0; i < chunks.length; i++) files[String(i)] = chunks[i];
+
+            document.getElementById("sgFileHint").textContent =
+                file.name + " • " + mbText(file.size) + " • ZIP (" + (pkg.kind === "flash" ? "Flash" : "HTML5") + ", " + pkg.files.length + " dosya)";
+        } else if (isFlash) {
             if (!(await swfFileOk(file))) throw new Error("geçerli bir .swf dosyası değil");
             // Tek metin değeri Firebase'de ~10 MB ile sınırlı; base64 ~%33 büyüttüğü için SWF için ~7,5 MB.
             if (Math.ceil(file.size / 3) * 4 + 8000 > DB_MAX_STRING_BYTES) {
@@ -2254,7 +2301,7 @@ async function sendGame(event) {
             if (!/<[a-z!]/i.test(html)) throw new Error("html değil");
         }
 
-        const payload = { meta: meta, html: html };
+        const payload = files ? { meta: meta, files: files } : { meta: meta, html: html };
 
         const res = await fetch(GAMES_URL + "/" + id + ".json", {
             method: "PUT",
@@ -2271,8 +2318,10 @@ async function sendGame(event) {
 
         setTimeout(closeSubmit, 2800);
     } catch (err) {
+        const msg = (err && err.message) ? err.message : "bilinmeyen hata";
+        const network = /^HTTP \d+|Failed to fetch|NetworkError|Load failed/i.test(msg);
         status.className = "submit-status err";
-        status.textContent = "Gönderilemedi (" + err.message + "). İnternetini kontrol edip tekrar dene.";
+        status.textContent = "Gönderilemedi (" + msg + "). " + (network ? "İnternetini kontrol edip tekrar dene." : "Dosyayı kontrol edip tekrar dene.");
     } finally {
         button.disabled = false;
     }
@@ -2312,7 +2361,7 @@ function buildCommunityCard(id, meta) {
     card.className = "card";
     card.dataset.community = "1";
     card.dataset.category = meta.category || "other";
-    card.dataset.name = [meta.name, meta.author, meta.desc, "topluluk", meta.kind === "flash" ? "flash" : ""].join(" ").toLowerCase();
+    card.dataset.name = [meta.name, meta.author, meta.desc, "topluluk", meta.kind === "flash" ? "flash" : "", meta.format === "zip" ? "zip" : ""].join(" ").toLowerCase();
 
     const thumb = document.createElement("div");
     thumb.className = "game-thumb";
@@ -2403,6 +2452,7 @@ function withStorageShim(html) {
 }
 
 function prepareCommunityFrame(title) {
+    const token = ++communityLoadToken;
     const frame = document.getElementById("gameFrame");
     const external = document.getElementById("gameExternal");
 
@@ -2414,6 +2464,7 @@ function prepareCommunityFrame(title) {
     frame.removeAttribute("sandbox");
     frame.removeAttribute("src");
     frame.srcdoc = '<!DOCTYPE html><body style="margin:0;background:#10111b;color:#fff;font-family:Arial,sans-serif;display:flex;align-items:center;justify-content:center;height:100vh;font-size:18px">Oyun yükleniyor...</body>';
+    return token;
 }
 
 function showCommunityHtml(html) {
@@ -2421,7 +2472,7 @@ function showCommunityHtml(html) {
 
     const frame = document.getElementById("gameFrame");
     // Kullanıcı oyunu ayrı (opaque) origin'de, kısıtlı izinlerle çalışır.
-    frame.setAttribute("sandbox", "allow-scripts allow-pointer-lock allow-forms allow-modals allow-popups");
+    frame.setAttribute("sandbox", COMMUNITY_SANDBOX);
     frame.srcdoc = withStorageShim(html);
 }
 
@@ -2431,17 +2482,106 @@ function showCommunityError() {
     frame.srcdoc = '<!DOCTYPE html><body style="margin:0;background:#10111b;color:#fff;font-family:Arial,sans-serif;display:flex;align-items:center;justify-content:center;height:100vh;font-size:17px;text-align:center;padding:30px">Oyun yüklenemedi. Sayfayı yenileyip tekrar dene.</body>';
 }
 
+/* ZIP paketinin dosyalarını host.html'e aktarır. Tek HTML/SWF eski yöntemle (srcdoc)
+   hemen açılır. ZIP paketleri sandbox'lı iframe içindeki player/host.html'e
+   postMessage ile verilir; host dosyaları blob: URL'lere çevirip sanal dosya
+   sistemiyle çalıştırır. Böylece oyun yine opaque origin'de kalır. */
+function sendPackageToHost(token, frame, id, pkg, title) {
+    const transfer = [];
+    const files = (pkg.files || []).map(f => {
+        let data = f.data;
+        if (data instanceof Uint8Array) {
+            let buf;
+            if (data.byteOffset === 0 && data.byteLength === data.buffer.byteLength) {
+                buf = data.buffer;
+            } else {
+                buf = data.slice().buffer;
+            }
+            transfer.push(buf);
+            return { path: f.path, type: f.type, data: buf };
+        }
+        if (data instanceof ArrayBuffer) {
+            transfer.push(data);
+            return { path: f.path, type: f.type, data: data };
+        }
+        return { path: f.path, type: f.type, data: new ArrayBuffer(0) };
+    });
+
+    let sent = false;
+    let timer = 0;
+
+    function cleanup() {
+        if (timer) { clearTimeout(timer); timer = 0; }
+        window.removeEventListener("message", onMessage);
+    }
+
+    function onMessage(e) {
+        if (token !== communityLoadToken) { cleanup(); return; }
+        if (!frame.contentWindow || e.source !== frame.contentWindow) return;
+        const data = e.data;
+        if (!data) return;
+        if (data.type === "oyunhane-host-ready" && !sent) {
+            sent = true;
+            cleanup();
+            try {
+                frame.contentWindow.postMessage({
+                    type: "oyunhane-start",
+                    id: id,
+                    kind: pkg.kind,
+                    entry: pkg.entry,
+                    title: title || "Oyun",
+                    files: files
+                }, "*", transfer);
+            } catch (err) {
+                if (token === communityLoadToken) showCommunityError();
+            }
+        }
+    }
+
+    window.addEventListener("message", onMessage);
+    timer = setTimeout(() => {
+        if (!sent) {
+            cleanup();
+            if (token === communityLoadToken) showCommunityError();
+        }
+    }, 15000);
+
+    frame.removeAttribute("srcdoc");
+    frame.setAttribute("sandbox", COMMUNITY_SANDBOX);
+    frame.src = OyunhanePlayer.HOST_PAGE;
+}
+
+async function showCommunityGame(token, id, game) {
+    if (token !== communityLoadToken) return;
+    if (!game || !game.meta) throw new Error("Oyun verisi eksik");
+
+    const isZip = game.meta.format === "zip" || !!(game.files && typeof game.files === "object");
+    if (!isZip) {
+        showCommunityHtml(game.html);
+        return;
+    }
+
+    const Player = window.OyunhanePlayer;
+    if (!Player) throw new Error("Oyun paketi oynatıcısı yüklenemedi");
+
+    const pkg = await Player.unpackFiles(game.files);
+    if (token !== communityLoadToken) return;
+
+    const frame = document.getElementById("gameFrame");
+    sendPackageToHost(token, frame, id, pkg, game.meta.name || "Oyun");
+}
+
 async function openPublicGame(id, title) {
     if (!GAME_ID_RE.test(id)) return;
 
-    prepareCommunityFrame(title);
+    const token = prepareCommunityFrame(title);
 
     try {
-        const res = await fetch(PUBLIC_URL + "/" + id + "/html.json");
+        const res = await fetch(PUBLIC_URL + "/" + id + ".json");
         if (!res.ok) throw new Error("HTTP " + res.status);
-        showCommunityHtml(await res.json());
+        await showCommunityGame(token, id, await res.json());
     } catch (e) {
-        showCommunityError();
+        if (token === communityLoadToken) showCommunityError();
     }
 }
 

@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>OYUNHANE Oynatıcı</title>
+<style>
+    html, body { margin: 0; width: 100%; height: 100%; background: #000; overflow: hidden; }
+    #playerRoot { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; }
+    ruffle-player { width: 100%; height: 100%; }
+    .player-msg {
+        color: #fff; font: 14px/1.5 Arial, sans-serif; text-align: center;
+        padding: 24px; max-width: 440px; white-space: pre-wrap;
+    }
+</style>
+</head>
+<body>
+<div id="playerRoot"><div class="player-msg">Oyun yükleniyor...</div></div>
+<script src="vfs.js"></script>
+<script src="runtime.js"></script>
+<script>
+(function () {
+    "use strict";
+
+    var RUFFLE_SOURCES = [
+        "https://cdn.jsdelivr.net/npm/@ruffle-rs/ruffle@0.8.0/ruffle.js",
+        "https://unpkg.com/@ruffle-rs/ruffle@0.8.0/ruffle.js"
+    ];
+    var root = document.getElementById("playerRoot");
+    var started = false;
+
+    function showMessage(text) {
+        try {
+            root.innerHTML = "";
+            var box = document.createElement("div");
+            box.className = "player-msg";
+            box.textContent = text;
+            root.appendChild(box);
+        } catch (e) {}
+    }
+
+    function notify(status, text) {
+        try {
+            if (window.parent && window.parent !== window) {
+                window.parent.postMessage({ type: "oyunhane-player", status: status, text: text || "" }, "*");
+            }
+        } catch (e) {}
+    }
+
+    function fail(err) {
+        var text = (err && err.message) ? err.message : "Oyun açılamadı.";
+        if (/^(HTTP \d+|Failed to fetch|NetworkError|Load failed)$/i.test(text)) {
+            text = "Oyun dosyası indirilemedi. İnternet bağlantını kontrol edip tekrar dene.";
+        }
+        showMessage(text);
+        notify("error", text);
+    }
+
+    function startFlash(runtime, entry, title) {
+        try {
+            window.__OYUNHANE_RUNTIME__ = runtime;
+            if (window.OyunhaneRuntime && typeof window.OyunhaneRuntime.install === "function") {
+                window.OyunhaneRuntime.install(runtime);
+            }
+            var swfUrl = runtime.rawBlobUrl(entry);
+            if (!swfUrl) throw new Error("ZIP içindeki .swf dosyası bulunamadı.");
+            var baseUrl = runtime.dirUrlForPath(entry);
+
+            function begin() {
+                try {
+                    window.RufflePlayer = window.RufflePlayer || {};
+                    window.RufflePlayer.config = Object.assign({
+                        autoplay: "auto",
+                        unmuteOverlay: "visible",
+                        allowScriptAccess: false,
+                        allowNetworking: "all",
+                        allowFullscreen: true,
+                        showSwfDownload: false,
+                        scale: "showAll",
+                        letterbox: "fullscreen",
+                        warnOnUnsupportedContent: true,
+                        splashScreen: true,
+                        preloader: true
+                    }, window.RufflePlayer.config || {}, { base: baseUrl });
+
+                    var player = window.RufflePlayer.newest().createPlayer();
+                    player.style.width = "100%";
+                    player.style.height = "100%";
+                    root.innerHTML = "";
+                    root.appendChild(player);
+
+                    var announced = false;
+                    function announce() {
+                        if (announced) return;
+                        var meta = player.metadata || {};
+                        if (!meta || (!meta.width && !meta.height)) return;
+                        announced = true;
+                        notify("ready", JSON.stringify({
+                            width: meta.width || 0,
+                            height: meta.height || 0,
+                            swfVersion: meta.swfVersion || 0
+                        }));
+                    }
+                    try { player.addEventListener("loadedmetadata", announce); } catch (e) {}
+                    Promise.resolve(player.load({ url: swfUrl, base: baseUrl })).then(function () {
+                        announce();
+                        setTimeout(announce, 600);
+                    }, function (err) {
+                        showMessage("Flash oyunu başlatılamadı" + (err && err.message ? " (" + err.message + ")" : "") + ".");
+                        notify("error", "Flash oyunu başlatılamadı.");
+                    });
+                } catch (err) {
+                    showMessage("Flash oyunu başlatılamadı" + (err && err.message ? " (" + err.message + ")" : "") + ".");
+                    notify("error", "Flash oyunu başlatılamadı.");
+                }
+            }
+
+            function loadSource(index) {
+                if (index >= RUFFLE_SOURCES.length) {
+                    var msg = "Flash oynatıcısı yüklenemedi. İnternet bağlantını kontrol et.";
+                    showMessage(msg);
+                    notify("error", msg);
+                    return;
+                }
+                var script = document.createElement("script");
+                script.src = RUFFLE_SOURCES[index];
+                script.onload = function () {
+                    if (window.RufflePlayer && typeof window.RufflePlayer.newest === "function") {
+                        begin();
+                    } else {
+                        script.remove();
+                        loadSource(index + 1);
+                    }
+                };
+                script.onerror = function () {
+                    script.remove();
+                    loadSource(index + 1);
+                };
+                document.head.appendChild(script);
+            }
+
+            document.title = (title || "Flash Oyunu") + " - OYUNHANE";
+            loadSource(0);
+        } catch (err) {
+            fail(err);
+        }
+    }
+
+    window.addEventListener("message", function (event) {
+        var data = event.data;
+        if (!data || data.type !== "oyunhane-start" || started) return;
+        if (window.parent && window.parent !== window && event.source && event.source !== window.parent) return;
+        started = true;
+
+        try {
+            var id = String(data.id || "");
+            if (!/^g[a-z0-9]{5,40}$/.test(id)) throw new Error("Oyun kimliği geçersiz.");
+            if (!Array.isArray(data.files) || !data.files.length) throw new Error("Oyun paketi eksik veya bozuk.");
+            var entry = String(data.entry || "index.html");
+            if (!entry || entry.charAt(0) === "/" || entry.indexOf("\\") !== -1 || entry.indexOf("\0") !== -1) {
+                throw new Error("Oyun giriş dosyası geçersiz.");
+            }
+            var parts = entry.split("/");
+            for (var i = 0; i < parts.length; i++) {
+                if (!parts[i] || parts[i] === "." || parts[i] === "..") throw new Error("Oyun giriş dosyası geçersiz.");
+            }
+            if (!window.OyunhaneVFS || typeof window.OyunhaneVFS.createRuntime !== "function") {
+                throw new Error("Oyun oynatıcısı yüklenemedi. Sayfayı yenileyip tekrar dene.");
+            }
+
+            var files = [];
+            for (var f = 0; f < data.files.length; f++) {
+                var item = data.files[f] || {};
+                var bytes = item.data;
+                if (bytes instanceof ArrayBuffer) bytes = new Uint8Array(bytes);
+                else if (bytes && ArrayBuffer.isView(bytes)) bytes = new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+                else bytes = new Uint8Array(0);
+                files.push({
+                    path: String(item.path || ""),
+                    type: String(item.type || "application/octet-stream"),
+                    data: bytes
+                });
+            }
+
+            var runtimeUrl = new URL("runtime.js", location.href).href;
+            var runtime = window.OyunhaneVFS.createRuntime({
+                id: id,
+                files: files,
+                entry: entry,
+                runtimeUrl: runtimeUrl,
+                title: data.title || ""
+            });
+
+            if (data.kind === "flash") {
+                startFlash(runtime, entry, data.title || "Flash Oyunu");
+            } else {
+                var html = runtime.prepareHtml();
+                window.__OYUNHANE_RUNTIME__ = runtime;
+                document.open();
+                document.write(html);
+                document.close();
+                notify("html-ready", "");
+            }
+        } catch (err) {
+            fail(err);
+        }
+    });
+
+    try {
+        if (window.parent && window.parent !== window) {
+            window.parent.postMessage({ type: "oyunhane-host-ready" }, "*");
+        }
+    } catch (e) {}
+})();
+</script>
+</body>
+</html>
