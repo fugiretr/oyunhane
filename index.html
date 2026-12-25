@@ -894,11 +894,24 @@ footer {
     <button class="category" onclick="filterCategory('shooter', this)">Nişancı</button>
     <button class="category" onclick="filterCategory('arena', this)">Arena</button>
     <button class="category" onclick="filterCategory('sports', this)">Spor</button>
+    <button class="category" onclick="filterCategory('fnf', this)">FNF/Mods</button>
 </div>
 
 <h2 class="section-title">🎮 Oyunlar</h2>
 
 <div class="games">
+
+    <div class="card" data-name="fnf friday night funkin agoti tabi ritim müzik muzik mod rhythm ok tusu ritim oyunu" data-category="fnf">
+        <div class="game-thumb"><img src="images/fnf.jpg" alt="FNF: VS Agoti" loading="lazy"></div>
+        <h2>FNF: VS Agoti</h2>
+        <p>Friday Night Funkin' Agoti modu: ritme eşlik et, ok tuşlarıyla notaları yakala ve bonus şarkılarla mücadele et.</p>
+        <span class="tag">Ritim • FNF Modu</span>
+        <span class="tag author">amhooman</span>
+
+        <button class="play-button"
+            onclick="openGame('fnf/index.html','FNF: VS Agoti')"
+        >OYNA</button>
+    </div>
 
     <div class="card" data-name="minecraft mine craft eaglercraft 1.8.8 1.8 sandbox hayatta kalma survival yasam macera blok insaat tek oyunculu cok oyunculu singleplayer multiplayer online arena" data-category="arena">
         <div class="game-thumb"><img src="images/minecraft.jpg" alt="Minecraft" loading="lazy"></div>
@@ -1019,6 +1032,7 @@ footer {
                     <option value="shooter" selected>Nişancı</option>
                     <option value="arena">Arena</option>
                     <option value="sports">Spor</option>
+                    <option value="fnf">FNF/Mods</option>
                     <option value="other">Diğer</option>
                 </select>
             </div>
@@ -1162,6 +1176,7 @@ footer {
                     <option value="shooter">Nişancı</option>
                     <option value="arena">Arena</option>
                     <option value="sports">Spor</option>
+                    <option value="fnf">FNF/Mods</option>
                     <option value="other">Diğer</option>
                 </select>
             </div>
@@ -1772,7 +1787,7 @@ function closeGame() {
     }
 
     function publicMetaFrom(meta, html, approvedAt) {
-        const category = ["rhythm", "shooter", "arena", "sports", "other"].indexOf(meta.category) !== -1
+        const category = ["rhythm", "shooter", "arena", "sports", "fnf", "other"].indexOf(meta.category) !== -1
             ? meta.category : "other";
         return {
             name: String(meta.name || "Oyun").slice(0, 40),
@@ -2110,7 +2125,7 @@ function closeGame() {
 
             document.getElementById("editName").value = meta.name || "";
             document.getElementById("editAuthor").value = meta.author || "";
-            const category = ["rhythm", "shooter", "arena", "sports", "other"].indexOf(meta.category) !== -1 ? meta.category : "other";
+            const category = ["rhythm", "shooter", "arena", "sports", "fnf", "other"].indexOf(meta.category) !== -1 ? meta.category : "other";
             document.getElementById("editCat").value = category;
             document.getElementById("editDesc").value = meta.desc || "";
 
@@ -2253,7 +2268,7 @@ function closeGame() {
         const author = document.getElementById("editAuthor").value.trim() || "Anonim";
         const desc = document.getElementById("editDesc").value.trim();
         const rawCategory = document.getElementById("editCat").value;
-        const category = ["rhythm", "shooter", "arena", "sports", "other"].indexOf(rawCategory) !== -1 ? rawCategory : "other";
+        const category = ["rhythm", "shooter", "arena", "sports", "fnf", "other"].indexOf(rawCategory) !== -1 ? rawCategory : "other";
         const newFile = document.getElementById("editFile").files && document.getElementById("editFile").files[0];
 
         error.textContent = "";
@@ -2855,6 +2870,7 @@ function categoryLabel(category) {
         shooter: "Nişancı",
         arena: "Arena",
         sports: "Spor",
+        fnf: "FNF/Mods",
         other: "Diğer"
     };
     return map[category] || "Diğer";
